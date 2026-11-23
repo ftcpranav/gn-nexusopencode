@@ -1,0 +1,89 @@
+:root {
+  --background: #0b1326;
+  --surface: #0b1326;
+  --surface-container: #171f33;
+  --surface-container-high: #222a3d;
+  --surface-bright: #31394d;
+  --on-background: #dae2fd;
+  --on-surface: #dae2fd;
+  --on-surface-variant: #bbcac6;
+  --outline: #859490;
+  --primary: #2563eb;
+  --primary-container: #1d4ed8;
+  --on-primary: #ffffff;
+  --secondary: #b9c7df;
+  --secondary-container: #3c4a5e;
+  --on-secondary-container: #abb9d1;
+  --tertiary: #adc6ff;
+  --tertiary-container: #0058be;
+  --error: #ef4444;
+  --error-container: #93000a;
+  --on-error: #ffffff;
+  --on-error-container: #ffdad6;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  font-family: var(--font-sans);
+  font-size: 16px;
+  letter-spacing: 0;
+  color-scheme: dark;
+  color: var(--on-background);
+  background: var(--background);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--on-background);
+}
+
+#root {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+
+.bg-surface { background-color: var(--surface); }
+.bg-surface-container { background-color: var(--surface-container); }
+.bg-surface-bright { background-color: var(--surface-bright); }
+.bg-primary { background-color: var(--primary); }
+.text-on-background { color: var(--on-background); }
+.text-on-surface { color: var(--on-surface); }
+.text-on-surface-variant { color: var(--on-surface-variant); }
+.text-on-primary { color: var(--on-primary); }
+.text-error { color: var(--error); }
+.border-outline { border-color: var(--outline); }
+
+.rounded { border-radius: 0.5rem; }
+.rounded-xl { border-radius: 0.75rem; }
+
+h1, h2, h3, h4 {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  color: var(--on-background);
+  margin: 0;
+}
+
+h1 { font-size: 1.75rem; line-height: 2.25rem; }
+h2 { font-size: 1.25rem; line-height: 1.75rem; }
+h3 { font-size: 1rem; line-height: 1.5rem; }
+
+input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
