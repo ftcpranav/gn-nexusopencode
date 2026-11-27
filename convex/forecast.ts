@@ -245,8 +245,14 @@ export const getReorderSuggestions = query({
 
 /**
  * Swap point for alternative forecasting implementations.
- * To replace the rule-based engine with a different implementation,
- * implement this same interface and swap it in here.
+ *
+ * To replace the local rule-based engine with a different implementation
+ * (e.g. a future ML-based forecaster), implement a function with the same
+ * signature as `getReorderSuggestions` and swap it in here. No changes to
+ * callers are required.
+ *
+ * Current implementation: local rule-based engine only — no external keys,
+ * no AI, no LLM.
  */
 export const forecastingEngine = {
   forecastProduct,
