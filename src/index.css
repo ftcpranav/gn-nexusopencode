@@ -1,89 +1,108 @@
-:root {
-  --background: #0b1326;
-  --surface: #0b1326;
-  --surface-container: #171f33;
-  --surface-container-high: #222a3d;
-  --surface-bright: #31394d;
-  --on-background: #dae2fd;
-  --on-surface: #dae2fd;
-  --on-surface-variant: #bbcac6;
-  --outline: #859490;
-  --primary: #2563eb;
-  --primary-container: #1d4ed8;
-  --on-primary: #ffffff;
-  --secondary: #b9c7df;
-  --secondary-container: #3c4a5e;
-  --on-secondary-container: #abb9d1;
-  --tertiary: #adc6ff;
-  --tertiary-container: #0058be;
-  --error: #ef4444;
-  --error-container: #93000a;
-  --on-error: #ffffff;
-  --on-error-container: #ffdad6;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-  font-family: var(--font-sans);
-  font-size: 16px;
-  letter-spacing: 0;
-  color-scheme: dark;
-  color: var(--on-background);
-  background: var(--background);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@layer base {
+  html, body, #root {
+    min-height: 100svh;
+    background-color: #0b1326;
+    color: #dae2fd;
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+    font-size: 16px;
+  }
+
+  #root {
+    display: flex;
+    flex-direction: column;
+  }
+
+  h1, h2, h3, h4 {
+    margin: 0;
+    font-weight: 600;
+    color: #dae2fd;
+  }
+
+  h1 { font-size: 1.75rem; line-height: 2.25rem; }
+  h2 { font-size: 1.25rem; line-height: 1.75rem; }
+  h3 { font-size: 1rem; line-height: 1.5rem; }
+
+  input, select, textarea, button {
+    font-family: inherit;
+    font-size: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #0b1326;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #31394d;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #859490;
+  }
 }
 
-body {
-  margin: 0;
-  background: var(--background);
-  color: var(--on-background);
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-primary {
+    @apply btn bg-primary text-on-primary;
+  }
+
+  .btn-outline {
+    @apply btn bg-surface-bright text-on-surface border border-outline;
+  }
+
+  .btn-ghost {
+    @apply btn text-on-surface-variant hover:bg-surface-bright;
+  }
+
+  .card {
+    @apply bg-surface-container rounded-xl border border-outline p-4;
+  }
+
+  .input {
+    @apply w-full px-3 py-2 bg-surface border border-outline rounded-lg text-on-background focus:border-primary outline-none transition-colors;
+  }
+
+  .label {
+    @apply block text-sm text-on-surface-variant mb-1 font-medium;
+  }
 }
 
-#root {
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-}
-
-.bg-surface { background-color: var(--surface); }
-.bg-surface-container { background-color: var(--surface-container); }
-.bg-surface-bright { background-color: var(--surface-bright); }
-.bg-primary { background-color: var(--primary); }
-.text-on-background { color: var(--on-background); }
-.text-on-surface { color: var(--on-surface); }
-.text-on-surface-variant { color: var(--on-surface-variant); }
-.text-on-primary { color: var(--on-primary); }
-.text-error { color: var(--error); }
-.border-outline { border-color: var(--outline); }
-
-.rounded { border-radius: 0.5rem; }
-.rounded-xl { border-radius: 0.75rem; }
-
-h1, h2, h3, h4 {
-  font-family: var(--font-sans);
-  font-weight: 600;
-  color: var(--on-background);
-  margin: 0;
-}
-
-h1 { font-size: 1.75rem; line-height: 2.25rem; }
-h2 { font-size: 1.25rem; line-height: 1.75rem; }
-h3 { font-size: 1rem; line-height: 1.5rem; }
-
-input, select, textarea {
-  font-family: inherit;
-  font-size: inherit;
-}
-
-button {
-  font-family: inherit;
-  font-size: inherit;
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+@layer utilities {
+  .text-on-background { color: #dae2fd; }
+  .text-on-surface { color: #dae2fd; }
+  .text-on-surface-variant { color: #bbcac6; }
+  .text-on-primary { color: #ffffff; }
+  .text-error { color: #ef4444; }
+  .bg-surface { background-color: #0b1326; }
+  .bg-surface-container { background-color: #171f33; }
+  .bg-surface-bright { background-color: #31394d; }
+  .bg-primary { background-color: #2563eb; }
+  .border-outline { border-color: #859490; }
 }

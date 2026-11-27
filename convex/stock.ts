@@ -348,3 +348,107 @@ export const getStockByProduct = query({
     );
   },
 });
+
+/**
+ * Mutation: record a sale manually (scan or tap a product, quantity).
+ * Calls deductStockFefo internally.
+ */
+export const recordSale = mutation({
+  args: {
+    storeId: v.string(),
+    productId: v.id("products"),
+    qty: v.number(),
+    price: v.number(),
+  },
+  returns: v.id("sales"),
+  handler: async (ctx, args) => {
+    await requireStoreMember(ctx, args.storeId);
+
+    if (args.qty <= 0) {
+      throw new Error("Quantity must be positive");
+    }
+
+    // Fetch batches for this product, sorted by expiry date (FEFO)
+    const batches = await ctx.db
+      .query("batches")
+      .withIndex("by_product_and_expiry", (q) =>
+        q.eq("productId", args.productId)
+      )
+      .order("asc")
+      .filter((q) => q.gt(q.field("quantity"), 0))
+      .collect();
+
+    let remaining = args.qty;
+    const deductions: { batchId: string; qty: number }[] = [];
+
+    for (const batch of batches) {
+      if (remaining <= 0) break;
+      const take = Math.min(remaining, (batch.quantity as number));
+      deductions.push({ batchId: batch._id, qty: take });
+      remaining -= take;
+    }
+
+    if (remaining > 0) {
+      throw new Error("Insufficient stock");
+    }
+
+    // Record the sale
+    const soldAt = Date.now();
+    const saleId = await ctx.db.insert("sales", {
+      storeId: args.storeId,
+      productId: args.productId,
+      qty: args.qty,
+      price: args.price,
+      soldAt,
+      source: "manual",
+    });
+
+    // Subtract from batches (read-modify-write within transaction)
+    for (const d of deductions) {
+      const batch = await ctx.db.get(d.batchId);
+      if (!batch) throw new Error("Batch not found");
+      await ctx.db.patch(d.batchId, {
+        quantity: ((batch as any).quantity as number) - d.qty,
+      });
+    }
+
+    return saleId;
+  },
+});
+
+/**
+ * Query: list waste logs for a store.
+ */
+export const listWasteLogs = query({
+  args: {
+    storeId: v.string(),
+  },
+  returns: v.array(
+    v.object({
+      id: v.id("wasteLogs"),
+      productId: v.id("products"),
+      batchId: v.optional(v.id("batches")),
+      qty: v.number(),
+      reason: v.string(),
+      dollarValue: v.number(),
+      createdAt: v.number(),
+    })
+  ),
+  handler: async (ctx, args) => {
+    await requireStoreMember(ctx, args.storeId);
+    const logs = await ctx.db
+      .query("wasteLogs")
+      .withIndex("by_store", (q) => q.eq("storeId", args.storeId))
+      .order("desc")
+      .collect();
+    return logs.map((w: any) => ({
+      id: w._id,
+      productId: w.productId,
+      batchId: w.batchId,
+      qty: w.qty,
+      reason: w.reason,
+      dollarValue: w.dollarValue,
+      createdAt: w.createdAt,
+    }));
+  },
+});
