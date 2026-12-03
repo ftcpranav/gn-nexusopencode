@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run convex/tests/ src/core/core.test.ts"
+    "test": "vitest run convex/tests/ src/core/core.test.ts src/data/demo-store.test.ts"
   },
   "dependencies": {
     "@convex-dev/auth": "^2.1.0",

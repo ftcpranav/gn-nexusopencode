@@ -29,16 +29,18 @@ type ConvexCaller = {
 
 export class ConvexStore implements DataStore {
   private convex: ConvexCaller;
+  private storeId: string;
   private subscribers: Array<(event: StoreEvent) => void> = [];
 
-  constructor(convex: ConvexCaller) {
+  constructor(convex: ConvexCaller, storeId: string) {
     this.convex = convex;
+    this.storeId = storeId;
   }
 
   // ---------- Products ----------
   async getProducts(): Promise<Product[]> {
     return this.convex.query(api.products.listByStore, {
-      storeId: "",
+      storeId: this.storeId,
       search: "",
     });
   }
@@ -88,7 +90,7 @@ export class ConvexStore implements DataStore {
 
   // ---------- Orders ----------
   async getOrders(status?: Order["status"]): Promise<Order[]> {
-    return this.convex.query(api.orders.listOrders, { storeId: "", status });
+    return this.convex.query(api.orders.listOrders, { storeId: this.storeId, status });
   }
 
   async getOrder(id: string): Promise<Order | null> {
@@ -97,12 +99,12 @@ export class ConvexStore implements DataStore {
   }
 
   async createDraftOrder(supplierId: string): Promise<string> {
-    return this.convex.mutation(api.orders.createDraftOrder, { storeId: "", supplierId });
+    return this.convex.mutation(api.orders.createDraftOrder, { storeId: this.storeId, supplierId });
   }
 
   async addOrderLine(orderId: string, productId: string, qty: number, unitCost: number): Promise<string> {
     return this.convex.mutation(api.orders.addOrderLine, {
-      storeId: "",
+      storeId: this.storeId,
       orderId,
       productId,
       qty,
@@ -115,7 +117,7 @@ export class ConvexStore implements DataStore {
   }
 
   async sendOrder(orderId: string): Promise<void> {
-    await this.convex.mutation(api.orders.approveAndSendOrder, { storeId: "", orderId });
+    await this.convex.mutation(api.orders.approveAndSendOrder, { storeId: this.storeId, orderId });
   }
 
   // ---------- Order lines ----------
@@ -130,7 +132,7 @@ export class ConvexStore implements DataStore {
 
   async recordSale(productId: string, qty: number, price: number, source: "manual" | "square" = "manual", externalId: string | null = null): Promise<string> {
     return this.convex.mutation(api.stock.recordSale, {
-      storeId: "",
+      storeId: this.storeId,
       productId,
       qty,
       price,
@@ -141,12 +143,12 @@ export class ConvexStore implements DataStore {
 
   // ---------- Waste ----------
   async getWasteLogs(): Promise<WasteLog[]> {
-    return this.convex.query(api.stock.listWasteLogs, { storeId: "" });
+    return this.convex.query(api.stock.listWasteLogs, { storeId: this.storeId });
   }
 
   async logWaste(productId: string, batchId: string | null, qty: number, reason: string, dollarValue: number): Promise<string> {
     return this.convex.mutation(api.stock.logWaste, {
-      storeId: "",
+      storeId: this.storeId,
       productId,
       batchId,
       qty,
@@ -161,7 +163,7 @@ export class ConvexStore implements DataStore {
   }
 
   async openStocktake(): Promise<string> {
-    return this.convex.mutation(api.stock.openStocktake, { storeId: "" });
+    return this.convex.mutation(api.stock.openStocktake, { storeId: this.storeId });
   }
 
   async setStocktakeLine(stocktakeId: string, productId: string, countedQty: number): Promise<void> {
@@ -173,12 +175,12 @@ export class ConvexStore implements DataStore {
   }
 
   async confirmStocktake(stocktakeId: string): Promise<void> {
-    await this.convex.mutation(api.stock.confirmStocktake, { storeId: "", stocktakeId });
+    await this.convex.mutation(api.stock.confirmStocktake, { storeId: this.storeId, stocktakeId });
   }
 
   // ---------- Settings ----------
   async getSettings(): Promise<Settings | null> {
-    return this.convex.query(api.settings.getByStore, { storeId: "" });
+    return this.convex.query(api.settings.getByStore, { storeId: this.storeId });
   }
 
   async updateSettings(patch: Partial<Omit<Settings, "id" | "storeId">>): Promise<void> {
