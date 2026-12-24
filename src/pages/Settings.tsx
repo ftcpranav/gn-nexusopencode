@@ -10,10 +10,16 @@ import {
   ArrowRight,
   Bell,
   Smartphone,
+  RotateCcw,
+  Monitor,
+  AlertCircle,
 } from "lucide-react";
+import { useStore } from "../contexts/DataProvider";
+import { isConvexConfigured } from "../convex/client";
 
 export function Settings({ storeId }: { storeId: string | null }) {
-  const [activeTab, setActiveTab] = useState<"store" | "team" | "suppliers" | "notifications" | "connections" | "account">("store");
+  const [activeTab, setActiveTab] = useState<"store" | "team" | "suppliers" | "notifications" | "connections" | "account" | "mode">("store");
+  const { mode, setMode, isLiveConfigured } = useStore();
 
   const tabs = [
     { id: "store", label: "Store details", icon: User },
@@ -21,6 +27,7 @@ export function Settings({ storeId }: { storeId: string | null }) {
     { id: "suppliers", label: "Suppliers", icon: Mail },
     { id: "notifications", label: "Notifications", icon: Bell },
     { id: "connections", label: "Connections", icon: Link },
+    { id: "mode", label: "Mode", icon: Monitor },
     { id: "account", label: "Account", icon: LogOut },
   ];
 
@@ -248,6 +255,115 @@ export function Settings({ storeId }: { storeId: string | null }) {
                   <div className="text-xs text-on-surface-variant">Log out of this device</div>
                 </div>
                 <button className="text-xs text-error">Sign out</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "mode" && (
+        <div className="space-y-5">
+          {/* Current mode indicator */}
+          <div className="card p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-medium text-on-surface-variant">Current mode</h2>
+                <p className="text-lg font-semibold text-on-background mt-1 capitalize">{mode} mode</p>
+              </div>
+              <div className={`px-3 py-1 rounded-full text-xs font-medium ${
+                mode === "demo"
+                  ? "bg-surface-bright text-on-surface"
+                  : "bg-primary/10 text-primary"
+              }`}>
+                {mode === "demo" ? "Demo data" : "Live"}
+              </div>
+            </div>
+          </div>
+
+          {/* Demo mode section */}
+          <div className="card p-4">
+            <h2 className="text-sm font-medium text-on-surface-variant mb-4">Demo mode</h2>
+            <p className="text-sm text-on-surface-variant mb-4">
+              Instant access with pre-loaded sample data. No account needed.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={() => setMode("demo")}
+                disabled={mode === "demo"}
+                className={`flex-1 py-2.5 rounded-lg font-medium text-sm transition-colors ${
+                  mode === "demo"
+                    ? "bg-primary text-on-primary"
+                    : "bg-surface-bright text-on-surface border border-outline hover:bg-surface-container-high"
+                }`}
+              >
+                {mode === "demo" ? "✓ Active" : "Switch to demo"}
+              </button>
+              <button
+                onClick={() => {
+                  if (window.confirm("Reset all demo data to initial state?")) {
+                    // DemoStore is a singleton - we'll need to trigger reset
+                    window.location.reload();
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-lg font-medium text-sm text-on-surface-variant bg-surface-bright border border-outline hover:bg-surface-container-high transition-colors"
+              >
+                <RotateCcw size={16} className="mr-1" /> Reset demo data
+              </button>
+            </div>
+            <button
+              className="w-full mt-3 py-2.5 btn-outline flex items-center justify-center gap-2 text-sm"
+              onClick={() => {}}
+            >
+              <Package size={16} /> Simulate a sale
+            </button>
+          </div>
+
+          {/* Live mode section */}
+          <div className="card p-4">
+            <h2 className="text-sm font-medium text-on-surface-variant mb-4">
+              Live mode
+            </h2>
+            {isConvexConfigured() ? (
+              <>
+                <p className="text-sm text-on-surface-variant mb-4">
+                  Your own store with Convex backend, multi-user support, and Square integration.
+                </p>
+                <button
+                  onClick={() => setMode("live")}
+                  disabled={mode === "live"}
+                  className={`w-full py-2.5 rounded-lg font-medium text-sm transition-colors ${
+                    mode === "live"
+                      ? "bg-primary text-on-primary"
+                      : "bg-surface-bright text-on-surface border border-outline hover:bg-surface-container-high"
+                  }`}
+                >
+                  {mode === "live" ? "✓ Active" : "Switch to live mode"}
+                </button>
+              </>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-sm text-on-surface-variant">
+                  Live mode requires a Convex project. Configure <code className="bg-surface-bright px-1.5 py-0.5 rounded text-xs">VITE_CONVEX_URL</code> in <code className="bg-surface-bright px-1.5 py-0.5 rounded text-xs">.env.local</code> to enable.
+                </p>
+                <button
+                  className="w-full py-2.5 btn-outline text-sm opacity-50 cursor-not-allowed"
+                  disabled
+                >
+                  Configure Convex first
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Data separation notice */}
+          <div className="card p-4 border-border/50">
+            <div className="flex items-start gap-3">
+              <AlertCircle size={18} className="text-warning mt-0.5 flex-shrink-0" />
+              <div>
+                <h3 className="text-sm font-medium text-on-background">Data separation</h3>
+                <p className="text-xs text-on-surface-variant mt-1">
+                  Demo and Live modes use completely separate data stores. Changes in one mode never affect the other.
+                </p>
               </div>
             </div>
           </div>

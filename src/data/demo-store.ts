@@ -31,9 +31,9 @@ import {
 } from "../core/stocktake";
 import {
   getReorderSuggestionsPure,
-  nextOrderNumber,
 } from "../core/forecast";
 import {
+  nextOrderNumber,
   groupSuggestionsBySupplier,
 } from "../core/orders";
 import { forecastProduct } from "../core/forecast";

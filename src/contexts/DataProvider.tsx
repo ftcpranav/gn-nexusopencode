@@ -6,10 +6,10 @@
  */
 
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
-import type { DataStore, StoreEvent } from "./data/types";
-import { demoStore } from "./data/demo-store";
-import { ConvexStore } from "./data/convex-store";
-import { convex, isConvexConfigured } from "./convex/client";
+import type { DataStore, StoreEvent } from "../data/types";
+import { demoStore } from "../data/demo-store";
+import { ConvexStore } from "../data/convex-store";
+import { convex, isConvexConfigured } from "../convex/client";
 
 type Mode = "demo" | "live";
 

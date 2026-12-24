@@ -21,6 +21,10 @@ import { Reports } from "./pages/Reports";
 import { Settings } from "./pages/Settings";
 import { BottomNav } from "./components/BottomNav";
 import { Sidebar } from "./components/Sidebar";
+import { WelcomeScreen } from "./pages/WelcomeScreen";
+import { useStore } from "./contexts/DataProvider";
+
+const MODE_KEY = "gn-nexus-mode";
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthToken();
@@ -32,14 +36,10 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   return token ? <Navigate to="/dashboard" replace /> : <>{children}</>;
 }
 
-function AppShell() {
+function AppShell({ storeId }: { storeId: string | null }) {
   const convex = useConvex();
   const location = useLocation();
   const isMobile = window.innerWidth < 768;
-
-  // Get the current store from the user's membership
-  const store = useQuery(api.stores.getCurrentStore, {});
-  const storeId = store?._id ?? null;
 
   return (
     <div className="min-h-screen bg-surface text-on-background flex flex-col">
@@ -94,9 +94,22 @@ function AppShell() {
 export function App() {
   const token = useAuthToken();
   const isAuthenticated = token !== null;
-  const [page, setPage] = useState<"login" | "signup" | "createStore" | "app">(
-    isAuthenticated ? "app" : "login"
-  );
+  const { mode, setMode, isLiveConfigured } = useStore();
+  const [showWelcome, setShowWelcome] = useState(true);
+  const [page, setPage] = useState<"login" | "signup" | "createStore" | "app">("login");
+
+  // On first launch, show welcome screen unless mode already chosen
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const savedMode = localStorage.getItem("gn-nexus-mode");
+      if (savedMode === "demo" || savedMode === "live") {
+        setShowWelcome(false);
+      }
+    } catch {
+      // localStorage blocked
+    }
+  }, []);
 
   // After sign-up, user is authenticated — move to store creation
   useEffect(() => {
@@ -105,6 +118,34 @@ export function App() {
     }
   }, [isAuthenticated, page]);
 
+  // Handle welcome screen completion
+  const handleWelcomeDone = (selectedMode: "demo" | "live") => {
+    if (selectedMode === "demo") {
+      setShowWelcome(false);
+      // Demo mode doesn't need auth
+    } else {
+      setShowWelcome(false);
+      setPage("login");
+    }
+  };
+
+  // Show welcome screen on first launch
+  if (showWelcome) {
+    return (
+      <WelcomeScreen onComplete={handleWelcomeDone} />
+    );
+  }
+
+  // Demo mode: no auth required, go straight to app
+  if (mode === "demo") {
+    return (
+      <BrowserRouter>
+        <AppShell storeId={null} />
+      </BrowserRouter>
+    );
+  }
+
+  // Live mode: require auth
   if (!isAuthenticated) {
     return (
       <BrowserRouter>
@@ -147,7 +188,7 @@ export function App() {
   return (
     <BrowserRouter>
       <ProtectedRoute>
-        <AppShell />
+        <AppShell storeId={null} />
       </ProtectedRoute>
     </BrowserRouter>
   );
