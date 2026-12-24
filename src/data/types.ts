@@ -18,6 +18,21 @@ import type {
   WasteLog,
 } from "../core/types";
 
+export type {
+  Batch,
+  FefoResult,
+  Order,
+  OrderLine,
+  Product,
+  ReorderSuggestion,
+  Sale,
+  Settings,
+  Stocktake,
+  StocktakeLine,
+  Supplier,
+  WasteLog,
+} from "../core/types";
+
 /** A change notification: which entity type changed. */
 export type StoreEvent =
   | { type: "products" }

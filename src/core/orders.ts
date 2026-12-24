@@ -3,12 +3,11 @@
  * Pure function — no Convex, no browser dependencies.
  */
 
-import type { Order, OrderLine, Product, ReorderSuggestion } from "./types";
-import { BusinessError } from "./types";
+import type { Order, ReorderSuggestion, Supplier } from "./types";
 import { todayIso } from "./date";
 
 /** Generate the next short per-store order number (e.g. #4082). */
-export function nextOrderNumber(existingOrders: Order[]): string {
+export function nextOrderNumber(existingOrders: Pick<Order, "number">[]): string {
   let next = 4001;
   if (existingOrders.length > 0) {
     const latest = existingOrders.reduce((max, o) => {
@@ -35,7 +34,7 @@ export function groupSuggestionsBySupplier({
   today = todayIso(),
 }: {
   suggestions: ReorderSuggestion[];
-  existingOrders: Order[];
+  existingOrders: Pick<Order, "number">[];
   suppliers: Map<string, Supplier>;
   today?: IsoDate;
 }): Array<{

@@ -2,10 +2,10 @@ import { describe, expect, test } from "vitest";
 import { deductStockFefo } from "./fefo";
 import { forecastProduct, getReorderSuggestionsPure } from "./forecast";
 import { nextOrderNumber, groupSuggestionsBySupplier } from "./orders";
-import { setStocktakeLine, applyStocktake, createStocktake } from "./stocktake";
+import { setStocktakeLine, applyStocktake } from "./stocktake";
 import { logWaste } from "./waste";
 import { todayIso, addDays, formatDateDisplay, parseDateDisplay, daysToExpiry } from "./date";
-import type { Product, Batch, Supplier } from "./types";
+import type { Batch, ReorderSuggestion, Supplier } from "./types";
 
 describe("Pure core functions", () => {
   test("FEFO: batch1 10 units (3 days), batch2 20 units (10 days), sell 15 → batch1=0, batch2=15", () => {
@@ -109,7 +109,7 @@ describe("Pure core functions", () => {
   });
 
   test("Forecast: healthy stock with no sales → no reorder", () => {
-    const product: Product = { id: "p1", name: "Yeast", lowStockBuffer: 5 };
+    const product = { id: "p1", name: "Yeast", lowStockBuffer: 5 };
     const batches = [
       { quantity: 1000, expiryDate: addDays(todayIso(), 365) },
     ];
@@ -130,7 +130,7 @@ describe("Pure core functions", () => {
   });
 
   test("Forecast: low stock triggers reorder", () => {
-    const product: Product = { id: "p1", name: "Bread", lowStockBuffer: 10 };
+    const product = { id: "p1", name: "Bread", lowStockBuffer: 10 };
     const batches = [
       { quantity: 2, expiryDate: addDays(todayIso(), 30) },
     ];
@@ -150,7 +150,7 @@ describe("Pure core functions", () => {
   });
 
   test("Forecast: expiry pressure reduces suggested qty", () => {
-    const product: Product = { id: "p1", name: "Croissant", lowStockBuffer: 5 };
+    const product = { id: "p1", name: "Croissant", lowStockBuffer: 5 };
     const batches = [
       { quantity: 10, expiryDate: todayIso() }, // expires today
     ];
@@ -170,12 +170,12 @@ describe("Pure core functions", () => {
   });
 
   test("getReorderSuggestionsPure: filters out healthy stock", () => {
-    const products: Product[] = [
+    const products = [
       { id: "p1", name: "Yeast", lowStockBuffer: 5, supplierId: null },
       { id: "p2", name: "Bread", lowStockBuffer: 10, supplierId: null },
     ];
 
-    const batchesByProduct = new Map<string, Batch[]>([
+    const batchesByProduct = new Map([
       ["p1", [{ quantity: 1000, expiryDate: addDays(todayIso(), 365) }]],
       ["p2", [{ quantity: 2, expiryDate: addDays(todayIso(), 30) }]],
     ]);
@@ -225,13 +225,13 @@ describe("Pure core functions", () => {
   });
 
   test("groupSuggestionsBySupplier: groups by supplier", () => {
-    const suggestions = [
+    const suggestions: ReorderSuggestion[] = [
       { productId: "p1", productName: "Bread", suggestedQty: 10, supplierId: "s1", currentStock: 2, velocity7d: 1, velocity30d: 1, daysOfStock: 2, expiryPressure: "none", reason: "test" },
       { productId: "p2", productName: "Milk", suggestedQty: 5, supplierId: "s2", currentStock: 1, velocity7d: 1, velocity30d: 1, daysOfStock: 1, expiryPressure: "none", reason: "test" },
       { productId: "p3", productName: "Butter", suggestedQty: 8, supplierId: "s1", currentStock: 0, velocity7d: 1, velocity30d: 1, daysOfStock: 0, expiryPressure: "none", reason: "test" },
     ];
 
-    const suppliers = new Map([
+    const suppliers = new Map<string, Supplier>([
       ["s1", { id: "s1", name: "Flour & Co", contactMethod: "email", contact: "x", deliveryDays: ["mon"], orderCutoff: "17:00", leadTimeDays: 2, minOrder: 0 }],
       ["s2", { id: "s2", name: "Dairy", contactMethod: "email", contact: "y", deliveryDays: ["tue"], orderCutoff: "16:00", leadTimeDays: 1, minOrder: 0 }],
     ]);

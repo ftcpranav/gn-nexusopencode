@@ -146,8 +146,26 @@ export interface ReorderSuggestion {
 
 /** Error type for business logic failures. */
 export class BusinessError extends Error {
-  constructor(public code: "INSUFFICIENT_STOCK" | "DUPLICATE_EXTERNAL_ID" | "INVALID_QUANTITY" | "NOT_FOUND" | "ALREADY_CONFIRMED" | "NOT_A_DRAFT", message: string) {
+  code:
+    | "INSUFFICIENT_STOCK"
+    | "DUPLICATE_EXTERNAL_ID"
+    | "INVALID_QUANTITY"
+    | "NOT_FOUND"
+    | "ALREADY_CONFIRMED"
+    | "NOT_A_DRAFT";
+
+  constructor(
+    code:
+      | "INSUFFICIENT_STOCK"
+      | "DUPLICATE_EXTERNAL_ID"
+      | "INVALID_QUANTITY"
+      | "NOT_FOUND"
+      | "ALREADY_CONFIRMED"
+      | "NOT_A_DRAFT",
+    message: string
+  ) {
     super(message);
     this.name = "BusinessError";
+    this.code = code;
   }
 }

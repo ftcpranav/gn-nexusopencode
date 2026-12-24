@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useSignInWithUsernamePassword } from "@convex-dev/auth/methods/username-password/react";
 import { api } from "../../convex/_generated/api";
-import { useMutation } from "convex/react";
 
 export function Login({ onSignup }: { onSignup: () => void }) {
   const { signIn, pending } = useSignInWithUsernamePassword(api.auth);

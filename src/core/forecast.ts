@@ -138,8 +138,14 @@ export function getReorderSuggestionsPure({
   suppliers,
   today = todayIso(),
 }: {
-  products: Product[];
-  batchesByProduct: Map<string, Batch[]>;
+  products: Array<{
+    id: string;
+    name: string;
+    lowStockBuffer: number;
+    supplierId: string | null;
+    packSize?: number;
+  }>;
+  batchesByProduct: Map<string, Pick<Batch, "quantity" | "expiryDate">[]>;
   salesByProduct: Map<string, { sales7d: number; sales30d: number }>;
   suppliers: Map<string, Supplier>;
   today?: IsoDate;

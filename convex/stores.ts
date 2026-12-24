@@ -1,6 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { requireStoreMember, getCurrentUserId } from "./helpers";
+import { getCurrentUserId } from "./helpers";
 
 export const create = mutation({
   args: {
@@ -33,14 +33,15 @@ export const create = mutation({
  */
 export const getCurrentStore = query({
   args: {},
-  returns: v.optional(
+  returns: v.union(
     v.object({
       id: v.id("stores"),
       name: v.string(),
       ownerId: v.id("users"),
       dateFormat: v.optional(v.string()),
       expiryWarningDays: v.optional(v.number()),
-    })
+    }),
+    v.null()
   ),
   handler: async (ctx) => {
     const userId = await getCurrentUserId(ctx);

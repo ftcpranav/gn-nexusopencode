@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuthToken } from "@convex-dev/auth/react";
-import { useConvex } from "convex/react";
-import { api } from "../convex/_generated/api";
 import { useQuery } from "convex/react";
+import { api } from "../convex/_generated/api";
 import {
   BrowserRouter,
   Routes,
@@ -23,36 +22,32 @@ import { BottomNav } from "./components/BottomNav";
 import { Sidebar } from "./components/Sidebar";
 import { WelcomeScreen } from "./pages/WelcomeScreen";
 import { useStore } from "./contexts/DataProvider";
+import { isConvexConfigured } from "./convex/client";
 
 const MODE_KEY = "gn-nexus-mode";
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = useAuthToken();
-  return token ? <>{children}</> : <Navigate to="/login" replace />;
-}
-
-function PublicRoute({ children }: { children: React.ReactNode }) {
-  const token = useAuthToken();
-  return token ? <Navigate to="/dashboard" replace /> : <>{children}</>;
-}
-
 function AppShell({ storeId }: { storeId: string | null }) {
-  const convex = useConvex();
   const location = useLocation();
   const isMobile = window.innerWidth < 768;
+  const { mode } = useStore();
 
   return (
     <div className="min-h-screen bg-surface text-on-background flex flex-col">
       {/* Desktop sidebar */}
-      {!isMobile && (
-        <Sidebar storeId={storeId} />
-      )}
+      {!isMobile && <Sidebar storeId={storeId} />}
 
       {/* Main content area */}
       <div className={isMobile ? "flex-1" : "flex-1 pl-64"}>
         {!isMobile && (
           <div className="h-16 bg-surface border-b border-outline px-6 flex items-center justify-between">
-            <h1 className="text-lg font-semibold">GN Nexus</h1>
+            <div className="flex items-center gap-3">
+              <h1 className="text-lg font-semibold">GN Nexus</h1>
+              {mode === "demo" && (
+                <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-warning/20 text-warning">
+                  Demo data
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-4">
               <button className="btn-ghost">
                 <span className="sr-only">Notifications</span>
@@ -70,6 +65,13 @@ function AppShell({ storeId }: { storeId: string | null }) {
           </div>
         )}
 
+        {/* Mobile demo banner */}
+        {isMobile && mode === "demo" && (
+          <div className="bg-warning/15 border-b border-warning/30 px-4 py-1.5 text-center text-xs font-medium text-warning">
+            Demo data — saved on this device
+          </div>
+        )}
+
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
           <Routes>
             <Route path="/dashboard" element={<Dashboard storeId={storeId} />} />
@@ -83,101 +85,92 @@ function AppShell({ storeId }: { storeId: string | null }) {
         </main>
 
         {/* Mobile bottom nav */}
-        {isMobile && (
-          <BottomNav currentPath={location.pathname} />
-        )}
+        {isMobile && <BottomNav currentPath={location.pathname} />}
       </div>
     </div>
   );
 }
 
-export function App() {
-  const token = useAuthToken();
-  const isAuthenticated = token !== null;
-  const { mode, setMode, isLiveConfigured } = useStore();
-  const [showWelcome, setShowWelcome] = useState(true);
-  const [page, setPage] = useState<"login" | "signup" | "createStore" | "app">("login");
+/** First-run welcome gate; reads the saved mode from localStorage. */
+function WelcomeGate({ children }: { children: React.ReactNode }) {
+  const { setMode } = useStore();
+  const [showWelcome, setShowWelcome] = useState<boolean | null>(null);
 
-  // On first launch, show welcome screen unless mode already chosen
   useEffect(() => {
-    if (typeof window === "undefined") return;
     try {
-      const savedMode = localStorage.getItem("gn-nexus-mode");
-      if (savedMode === "demo" || savedMode === "live") {
-        setShowWelcome(false);
-      }
+      const saved = localStorage.getItem(MODE_KEY);
+      const valid = saved === "demo" || (saved === "live" && isConvexConfigured);
+      setShowWelcome(!valid);
     } catch {
-      // localStorage blocked
+      setShowWelcome(true);
     }
   }, []);
 
-  // After sign-up, user is authenticated — move to store creation
-  useEffect(() => {
-    if (isAuthenticated && (page === "login" || page === "signup")) {
-      setPage("createStore");
-    }
-  }, [isAuthenticated, page]);
-
-  // Handle welcome screen completion
-  const handleWelcomeDone = (selectedMode: "demo" | "live") => {
-    if (selectedMode === "demo") {
-      setShowWelcome(false);
-      // Demo mode doesn't need auth
-    } else {
-      setShowWelcome(false);
-      setPage("login");
-    }
-  };
-
-  // Show welcome screen on first launch
+  if (showWelcome === null) return null;
   if (showWelcome) {
     return (
-      <WelcomeScreen onComplete={handleWelcomeDone} />
+      <WelcomeScreen
+        onComplete={(selected) => {
+          setMode(selected);
+          setShowWelcome(false);
+        }}
+      />
     );
   }
+  return <>{children}</>;
+}
 
-  // Demo mode: no auth required, go straight to app
-  if (mode === "demo") {
-    return (
+/** Demo-only app tree: no Convex providers or hooks are used here. */
+function DemoApp() {
+  return (
+    <WelcomeGate>
       <BrowserRouter>
         <AppShell storeId={null} />
       </BrowserRouter>
-    );
-  }
+    </WelcomeGate>
+  );
+}
 
-  // Live mode: require auth
+/**
+ * Live-app flow. Only rendered when VITE_CONVEX_URL is configured, so the
+ * Convex auth hooks and providers are guaranteed to exist.
+ */
+function LiveApp() {
+  const token = useAuthToken();
+  const isAuthenticated = token !== null;
+  const { configureLiveStore } = useStore();
+  const [page, setPage] = useState<"login" | "signup" | "createStore" | "app">("login");
+
+  const currentStore = useQuery(api.stores.getCurrentStore, {});
+
+  useEffect(() => {
+    configureLiveStore(currentStore?.id ?? null);
+  }, [currentStore?.id, configureLiveStore]);
+
+  // Unauthenticated: sign in or create an account
   if (!isAuthenticated) {
+    if (page === "signup") {
+      return (
+        <SignUp
+          onLogin={() => setPage("login")}
+          onSignupDone={() => setPage("createStore")}
+        />
+      );
+    }
+    return <Login onSignup={() => setPage("signup")} />;
+  }
+
+  // Authenticated but store query still loading
+  if (currentStore === undefined) {
     return (
-      <BrowserRouter>
-        <div className="min-h-screen flex items-center justify-center bg-surface">
-          <Routes>
-            <Route
-              path="/login"
-              element={
-                <PublicRoute>
-                  <Login onSignup={() => setPage("signup")} />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/signup"
-              element={
-                <PublicRoute>
-                  <SignUp
-                    onLogin={() => setPage("login")}
-                    onSignupDone={() => setPage("createStore")}
-                  />
-                </PublicRoute>
-              }
-            />
-            <Route path="/" element={<Navigate to="/login" replace />} />
-          </Routes>
-        </div>
-      </BrowserRouter>
+      <div className="min-h-screen bg-surface flex items-center justify-center">
+        <p className="text-sm text-on-surface-variant">Loading your store…</p>
+      </div>
     );
   }
 
-  if (page === "createStore") {
+  // Authenticated but no store yet: run the setup wizard
+  if (page === "createStore" || !currentStore) {
     return (
       <div className="min-h-screen bg-surface">
         <CreateStore onDone={() => setPage("app")} />
@@ -187,9 +180,38 @@ export function App() {
 
   return (
     <BrowserRouter>
-      <ProtectedRoute>
-        <AppShell storeId={null} />
-      </ProtectedRoute>
+      <Routes>
+        <Route
+          path="/login"
+          element={<Navigate to="/dashboard" replace />}
+        />
+        <Route path="/*" element={<AppShell storeId={currentStore.id} />} />
+      </Routes>
     </BrowserRouter>
   );
+}
+
+/** Full app when Convex is configured: honours demo vs live mode. */
+function ConfiguredApp() {
+  const { mode } = useStore();
+  return (
+    <WelcomeGate>
+      {mode === "demo" ? (
+        <BrowserRouter>
+          <AppShell storeId={null} />
+        </BrowserRouter>
+      ) : (
+        <LiveApp />
+      )}
+    </WelcomeGate>
+  );
+}
+
+export function App() {
+  // Without VITE_CONVEX_URL the app always runs in demo mode and never
+  // touches Convex hooks or providers.
+  if (!isConvexConfigured) {
+    return <DemoApp />;
+  }
+  return <ConfiguredApp />;
 }

@@ -1,32 +1,94 @@
-import { useState, useEffect } from "react";
-import { useQuery, useMutation } from "convex/react";
-import { api } from "../../convex/_generated/api";
-import { Search, Plus, Trash2, Edit3, QrCode, AlertTriangle, Clock } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { Search, Plus, Trash2, QrCode, AlertTriangle, DollarSign } from "lucide-react";
+import { useStore } from "../contexts/DataProvider";
+import type { Product } from "../core/types";
+import { daysToExpiry, todayIso } from "../core/date";
 
-export function Stock({ storeId }: { storeId: string | null }) {
+export function Stock({ storeId: _storeId }: { storeId: string | null }) {
+  const { store } = useStore();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "low" | "expiring">("all");
-  const [selectedProduct, setSelectedProduct] = useState<any>(null);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [stockByProduct, setStockByProduct] = useState<Record<string, number>>({});
+  const [expiringIds, setExpiringIds] = useState<Set<string>>(new Set());
 
-  const products = useQuery(api.products.listByStore, { storeId: storeId || "" });
-  const stockByProduct = useQuery(api.stock.getStockByProduct, {
-    storeId: storeId || "",
-    productId: "",
-  });
-  const logWaste = useMutation(api.stock.logWaste);
+  const load = useCallback(async () => {
+    try {
+      const list = await store.getProducts();
+      const settings = await store.getSettings();
+      const warningDays = settings?.expiryWarningDays ?? 3;
+      const today = todayIso();
+      const stockMap: Record<string, number> = {};
+      const expiring = new Set<string>();
+      for (const p of list) {
+        const batches = await store.getBatches(p.id);
+        stockMap[p.id] = batches.reduce((sum, b) => sum + b.quantity, 0);
+        if (
+          batches.some((b) => {
+            if (b.quantity <= 0) return false;
+            const dte = daysToExpiry(b.expiryDate, today);
+            return dte >= 0 && dte <= warningDays;
+          })
+        ) {
+          expiring.add(p.id);
+        }
+      }
+      setProducts(list);
+      setStockByProduct(stockMap);
+      setExpiringIds(expiring);
+    } catch {
+      // Store not ready
+    }
+  }, [store]);
 
-  const filteredProducts = (products || []).filter((p: any) => {
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const filteredProducts = products.filter((p) => {
     const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase());
     if (!matchesSearch) return false;
-    if (filter === "all") return true;
-    if (filter === "low") return true; // Would check against lowStockBuffer
-    if (filter === "expiring") return true; // Would check batch expiry
+    if (filter === "low") return (stockByProduct[p.id] ?? 0) <= p.lowStockBuffer;
+    if (filter === "expiring") return expiringIds.has(p.id);
     return true;
   });
 
-  if (!storeId) {
-    return <div className="text-center py-20">No store selected</div>;
-  }
+  const handleLogWaste = async (product: Product) => {
+    try {
+      const batches = await store.getBatches(product.id);
+      const batch = batches
+        .filter((b) => b.quantity > 0)
+        .sort(
+          (a, b) =>
+            new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime()
+        )[0];
+      if (!batch) {
+        alert("No stock to log as waste");
+        return;
+      }
+      const qty = Math.min(1, batch.quantity);
+      await store.logWaste(
+        product.id,
+        batch.id,
+        qty,
+        "Spoilage",
+        batch.costPerUnit * qty
+      );
+      await load();
+    } catch {
+      alert("Could not log waste");
+    }
+  };
+
+  const handleSellOne = async (product: Product) => {
+    try {
+      await store.recordSale(product.id, 1, product.price);
+      await load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Could not record sale");
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -68,7 +130,7 @@ export function Stock({ storeId }: { storeId: string | null }) {
         ].map((chip) => (
           <button
             key={chip.value}
-            onClick={() => setFilter(chip.value as any)}
+            onClick={() => setFilter(chip.value as "all" | "low" | "expiring")}
             className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-colors ${
               filter === chip.value
                 ? "bg-primary text-on-primary border-primary"
@@ -87,42 +149,42 @@ export function Stock({ storeId }: { storeId: string | null }) {
             <p className="text-on-surface-variant">No products found</p>
           </div>
         ) : (
-          filteredProducts.map((product: any) => (
-            <div
-              key={product._id}
-              className="card flex items-center justify-between p-3 cursor-pointer hover:bg-surface-bright transition-colors border-transparent hover:border-primary/50 group"
-              onClick={() => setSelectedProduct(product)}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-surface-bright flex items-center justify-center">
-                  <Package size={20} className="text-on-surface-variant" />
+          filteredProducts.map((product) => {
+            const stock = stockByProduct[product.id] ?? 0;
+            const isLow = stock <= product.lowStockBuffer;
+            return (
+              <div
+                key={product.id}
+                className="card flex items-center justify-between p-3 cursor-pointer hover:bg-surface-bright transition-colors border-transparent hover:border-primary/50 group"
+                onClick={() => setSelectedProduct(product)}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-surface-bright flex items-center justify-center">
+                    <PackageIcon />
+                  </div>
+                  <div>
+                    <div className="text-sm font-medium text-on-background group-hover:text-primary transition-colors">
+                      {product.name}
+                    </div>
+                    <div className="text-xs text-on-surface-variant">
+                      {product.sku ?? product.name} • {product.unit}
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <div className="text-sm font-medium text-on-background group-hover:text-primary transition-colors">
-                    {product.name}
+                <div className="flex items-center gap-4 text-right">
+                  <div className="text-right">
+                    <span className="text-sm font-medium text-on-background">{stock}</span>
+                    <span className="text-xs text-on-surface-variant block">
+                      {product.unit}
+                    </span>
                   </div>
-                  <div className="text-xs text-on-surface-variant">
-                    {product.sku} • {product.unit}
-                  </div>
+                  {isLow && (
+                    <AlertTriangle size={14} className="text-error" aria-label="Low stock" />
+                  )}
                 </div>
               </div>
-              <div className="flex items-center gap-4 text-right">
-                <div className="text-right">
-                  <span className="text-sm font-medium text-on-background">0</span>
-                  <span className="text-xs text-on-surface-variant block">
-                    {product.unit}
-                  </span>
-                </div>
-                {product.lowStockBuffer && (
-                  <AlertTriangle
-                    size={14}
-                    className="text-error"
-                    title="Low stock"
-                  />
-                )}
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
@@ -140,44 +202,73 @@ export function Stock({ storeId }: { storeId: string | null }) {
               {selectedProduct.name}
             </h2>
             <p className="text-xs text-on-surface-variant mb-4">
-              {selectedProduct.sku} • {selectedProduct.unit}
+              {selectedProduct.sku ?? selectedProduct.name} • {selectedProduct.unit}
             </p>
 
             <div className="space-y-3 mb-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-on-surface-variant">Current stock</span>
-                <span className="text-sm font-medium text-on-background">0</span>
+                <span className="text-sm font-medium text-on-background">
+                  {stockByProduct[selectedProduct.id] ?? 0}
+                </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-on-surface-variant">Low stock buffer</span>
-                <span className="text-sm text-on-surface-variant">{selectedProduct.lowStockBuffer}</span>
+                <span className="text-sm text-on-surface-variant">
+                  {selectedProduct.lowStockBuffer}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-on-surface-variant">Price / cost</span>
+                <span className="text-sm text-on-surface-variant">
+                  ${(selectedProduct.price / 100).toFixed(2)} / $
+                  {(selectedProduct.cost / 100).toFixed(2)}
+                </span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 mb-4">
               <button
-                onClick={() => {}}
+                onClick={() => handleLogWaste(selectedProduct)}
                 className="btn-outline flex items-center justify-center gap-2 text-sm"
               >
                 <Trash2 size={16} /> Log waste
               </button>
               <button
-                onClick={() => {}}
+                onClick={() => handleSellOne(selectedProduct)}
                 className="btn-outline flex items-center justify-center gap-2 text-sm"
               >
-                <Edit3 size={16} /> Adjust stock
+                <DollarSign size={16} /> Sell 1
               </button>
             </div>
 
             <button
-              onClick={() => {}}
+              onClick={() => setSelectedProduct(null)}
               className="btn-ghost flex items-center justify-center gap-2 w-full text-sm"
             >
-              <QrCode size={16} /> Print QR label
+              <QrCode size={16} /> Close
             </button>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+function PackageIcon() {
+  return (
+    <svg
+      className="w-5 h-5 text-on-surface-variant"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"
+      />
+    </svg>
   );
 }

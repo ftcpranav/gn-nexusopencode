@@ -20,12 +20,10 @@ export function CreateStore({ onDone }: { onDone: () => void }) {
   const handleCreateStore = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!storeName.trim()) return;
-    const storeId = await createStore({ name: storeName });
+    await createStore({ name: storeName });
     // Move past this step - store created
     setStep(1);
   };
-
-  const isLastStep = step === steps.length - 1;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-surface p-4">

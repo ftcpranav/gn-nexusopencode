@@ -1,38 +1,69 @@
-import { useQuery } from "convex/react";
-import { api } from "../../convex/_generated/api";
-import { Plus, Truck, AlertCircle, Clock, DollarSign } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Truck, AlertCircle, Clock, DollarSign } from "lucide-react";
+import { useStore } from "../contexts/DataProvider";
+import { daysToExpiry, todayIso } from "../core/date";
 
-export function Dashboard({ storeId }: { storeId: string | null }) {
-  // Get reorder suggestions count
-  const suggestions = useQuery(api.orders.suggestOrders, { storeId: storeId || "" });
-  const needsReorder = suggestions?.length ?? 0;
+export function Dashboard({ storeId: _storeId }: { storeId: string | null }) {
+  const { store } = useStore();
+  const navigate = useNavigate();
+  const [needsReorder, setNeedsReorder] = useState(0);
+  const [expiringSoon, setExpiringSoon] = useState(0);
 
-  // For expiring soon, we'd need a query - for now show 0
-  const expiringSoon = 0;
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const [suggestions, products, settings] = await Promise.all([
+          store.suggestOrders(),
+          store.getProducts(),
+          store.getSettings(),
+        ]);
+        const warningDays = settings?.expiryWarningDays ?? 3;
+        const today = todayIso();
+        let expiring = 0;
+        for (const p of products) {
+          const batches = await store.getBatches(p.id);
+          const hasExpiring = batches.some((b) => {
+            if (b.quantity <= 0) return false;
+            const dte = daysToExpiry(b.expiryDate, today);
+            return dte >= 0 && dte <= warningDays;
+          });
+          if (hasExpiring) expiring++;
+        }
+        if (!cancelled) {
+          setNeedsReorder(suggestions.length);
+          setExpiringSoon(expiring);
+        }
+      } catch {
+        // Keep zeroes if the store is not ready (e.g. live store still loading)
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [store]);
 
   const actions = [
     {
       label: "Record sale",
       icon: <DollarSign size={18} />,
-      onClick: () => {},
       to: "/stock",
     },
     {
       label: "Receive delivery",
       icon: <Truck size={18} />,
-      onClick: () => {},
-      to: "/stock",
+      to: "/orders",
     },
     {
       label: "Log waste",
       icon: <AlertCircle size={18} />,
-      onClick: () => {},
       to: "/waste",
     },
     {
       label: "Stocktake",
       icon: <Clock size={18} />,
-      onClick: () => {},
       to: "/stock",
     },
   ];
@@ -76,12 +107,10 @@ export function Dashboard({ storeId }: { storeId: string | null }) {
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {actions.map((action, i) => (
-          <div
+          <button
             key={i}
-            className="card cursor-pointer hover:bg-surface-bright transition-colors border-transparent hover:border-primary/50 group"
-            onClick={() => {
-              if (action.to) window.location.href = action.to;
-            }}
+            className="card text-left cursor-pointer hover:bg-surface-bright transition-colors border-transparent hover:border-primary/50 group"
+            onClick={() => navigate(action.to)}
           >
             <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center mb-3 text-primary group-hover:bg-primary group-hover:text-on-primary transition-colors">
               {action.icon}
@@ -89,10 +118,8 @@ export function Dashboard({ storeId }: { storeId: string | null }) {
             <h3 className="text-sm font-medium text-on-background mb-1">
               {action.label}
             </h3>
-            <p className="text-xs text-on-surface-variant">
-              Tap to open
-            </p>
-          </div>
+            <p className="text-xs text-on-surface-variant">Tap to open</p>
+          </button>
         ))}
       </div>
 
@@ -101,6 +128,7 @@ export function Dashboard({ storeId }: { storeId: string | null }) {
         <div className="flex items-center gap-3">
           <button
             className="flex items-center gap-2 px-4 py-2.5 bg-surface-bright text-on-surface border border-outline rounded-lg hover:bg-surface-container-high transition-colors text-sm font-medium"
+            onClick={() => navigate("/orders")}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />

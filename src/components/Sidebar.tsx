@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { Home, Package, ShoppingCart, Trash2, BarChart3, Settings } from "lucide-react";
-import { useAuthToken } from "@convex-dev/auth/react";
+import { useStore } from "../contexts/DataProvider";
 
 const navItems = [
   { path: "/dashboard", label: "Home", icon: Home },
@@ -13,7 +13,7 @@ const navItems = [
 
 export function Sidebar({ storeId }: { storeId: string | null }) {
   const navigate = useNavigate();
-  const token = useAuthToken();
+  const { mode } = useStore();
 
   return (
     <aside className="fixed left-0 top-0 h-full w-64 bg-surface-container border-r border-outline flex flex-col">
@@ -26,8 +26,19 @@ export function Sidebar({ storeId }: { storeId: string | null }) {
           </div>
           <span className="text-sm font-semibold text-on-background">GN Nexus</span>
         </div>
-        <div className="text-xs font-medium text-on-surface-variant uppercase tracking-wider mb-6">
-          {storeId ? "Store connected" : "No store"}
+        <div className="flex items-center gap-2">
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+              mode === "demo"
+                ? "bg-warning/20 text-warning"
+                : "bg-primary/10 text-primary"
+            }`}
+          >
+            {mode === "demo" ? "Demo data" : "Live"}
+          </span>
+          <span className="text-xs text-on-surface-variant">
+            {mode === "demo" ? "Saved on this device" : storeId ? "Store connected" : "No store"}
+          </span>
         </div>
       </div>
 

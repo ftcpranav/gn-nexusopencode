@@ -1,12 +1,14 @@
 import { query } from "./_generated/server";
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { requireStoreMember } from "./helpers";
 
 /**
  * Reorder suggestion for a single product.
  */
 export type ReorderSuggestion = {
-  productId: string;
+  productId: Id<"products">;
+  supplierId: Id<"suppliers"> | null;
   productName: string;
   currentStock: number;
   velocity7d: number; // units per day (7-day average)
@@ -16,6 +18,9 @@ export type ReorderSuggestion = {
   suggestedQty: number; // recommended order quantity
   reason: string; // plain-English explanation
 };
+
+/** Result of forecastProduct before store-level ids are attached. */
+export type ForecastResult = Omit<ReorderSuggestion, "productId" | "supplierId">;
 
 /**
  * Pure forecasting engine. No external keys, no AI.
@@ -49,7 +54,7 @@ export function forecastProduct({
   packSize: number;
   expiryWarningDays: number;
   today: Date;
-}): ReorderSuggestion {
+}): ForecastResult {
   const currentStock = batches.reduce(
     (sum, b) => sum + b.quantity,
     0
@@ -105,7 +110,7 @@ export function forecastProduct({
   }
 
   // Build reason
-  let reason = "";
+  let reason: string;
   if (currentStock <= product.lowStockBuffer) {
     reason = `Below low-stock buffer (${product.lowStockBuffer})`;
   } else if (daysOfStock <= leadTimeDays) {
@@ -117,7 +122,6 @@ export function forecastProduct({
   }
 
   return {
-    productId: product.name, // using name as fallback id, will be replaced
     productName: product.name,
     currentStock,
     velocity7d,
@@ -136,11 +140,12 @@ export function forecastProduct({
  */
 export const getReorderSuggestions = query({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
   },
   returns: v.array(
     v.object({
       productId: v.id("products"),
+      supplierId: v.union(v.id("suppliers"), v.null()),
       productName: v.string(),
       currentStock: v.number(),
       velocity7d: v.number(),
@@ -227,6 +232,7 @@ export const getReorderSuggestions = query({
 
       suggestions.push({
         productId: product._id,
+        supplierId: productAny.supplierId ?? null,
         productName: suggestion.productName,
         currentStock: suggestion.currentStock,
         velocity7d: suggestion.velocity7d,

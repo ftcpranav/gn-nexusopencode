@@ -9,9 +9,20 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as batches from "../batches.js";
+import type * as cron from "../cron.js";
+import type * as forecast from "../forecast.js";
 import type * as helpers from "../helpers.js";
+import type * as http from "../http.js";
+import type * as orders from "../orders.js";
+import type * as products from "../products.js";
+import type * as sales from "../sales.js";
 import type * as seed from "../seed.js";
+import type * as settings from "../settings.js";
+import type * as square from "../square.js";
+import type * as stock from "../stock.js";
 import type * as stores from "../stores.js";
+import type * as suppliers from "../suppliers.js";
 import type * as users from "../users.js";
 
 import type {
@@ -22,9 +33,20 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  batches: typeof batches;
+  cron: typeof cron;
+  forecast: typeof forecast;
   helpers: typeof helpers;
+  http: typeof http;
+  orders: typeof orders;
+  products: typeof products;
+  sales: typeof sales;
   seed: typeof seed;
+  settings: typeof settings;
+  square: typeof square;
+  stock: typeof stock;
   stores: typeof stores;
+  suppliers: typeof suppliers;
   users: typeof users;
 }>;
 

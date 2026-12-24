@@ -3,7 +3,7 @@ import { useStore } from "../contexts/DataProvider";
 import { Package, CreditCard, ArrowRight, CheckCircle, AlertCircle } from "lucide-react";
 
 export function WelcomeScreen({ onComplete }: { onComplete: (mode: "demo" | "live") => void }) {
-  const { setMode, isLiveConfigured } = useStore();
+  const { isLiveConfigured } = useStore();
   const [selected, setSelected] = useState<"demo" | "live">("demo");
 
   const handleContinue = () => {
@@ -125,9 +125,7 @@ export function WelcomeScreen({ onComplete }: { onComplete: (mode: "demo" | "liv
 
           {/* Continue button */}
           <button
-            onClick={() => {
-              if (selected === "live" && !isLiveConfigured) return;
-            }}
+            onClick={handleContinue}
             disabled={selected === "live" && !isLiveConfigured}
             className="w-full mt-8 py-3.5 btn-primary text-base font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >

@@ -1,6 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { requireStoreMember, getCurrentUserId } from "./helpers";
+import { requireStoreMember } from "./helpers";
 
 /**
  * deductStockFefo: Depletes nearest-expiry batches first across batches.
@@ -8,7 +8,7 @@ import { requireStoreMember, getCurrentUserId } from "./helpers";
  */
 export const deductStockFefo = mutation({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
     productId: v.id("products"),
     qty: v.number(),
     price: v.number(),
@@ -48,7 +48,7 @@ export const deductStockFefo = mutation({
       .collect();
 
     let remaining = args.qty;
-    const deductions: { batchId: string; qty: number }[] = [];
+    const deductions: { batchId: any; qty: number }[] = [];
 
     for (const batch of batches) {
       if (remaining <= 0) break;
@@ -78,7 +78,7 @@ export const deductStockFefo = mutation({
       const batch = await ctx.db.get(d.batchId);
       if (!batch) throw new Error("Batch not found");
       await ctx.db.patch(d.batchId, {
-        quantity: (batch.quantity as number) - d.qty,
+        quantity: ((batch as any).quantity as number) - d.qty,
       });
     }
 
@@ -92,7 +92,7 @@ export const deductStockFefo = mutation({
  */
 export const receiveDelivery = mutation({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
     orderId: v.id("orders"),
     lines: v.array(
       v.object({
@@ -117,7 +117,7 @@ export const receiveDelivery = mutation({
       throw new Error("Order does not belong to this store");
     }
 
-    const shortages: { productId: string; shortBy: number }[] = [];
+    const shortages: { productId: any; shortBy: number }[] = [];
 
     for (const line of args.lines) {
       const orderLine = await ctx.db.get(line.orderLineId);
@@ -170,7 +170,7 @@ export const receiveDelivery = mutation({
  */
 export const logWaste = mutation({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
     productId: v.id("products"),
     batchId: v.optional(v.id("batches")),
     qty: v.number(),
@@ -197,15 +197,16 @@ export const logWaste = mutation({
       });
     }
 
-    const wasteId = await ctx.db.insert("wasteLogs", {
+    const wasteDoc: Record<string, unknown> = {
       storeId: args.storeId,
       productId: args.productId,
-      batchId: args.batchId || null,
       qty: args.qty,
       reason: args.reason,
       dollarValue: args.dollarValue,
       createdAt: Date.now(),
-    });
+    };
+    if (args.batchId) wasteDoc.batchId = args.batchId;
+    const wasteId = await ctx.db.insert("wasteLogs", wasteDoc as any);
 
     return wasteId;
   },
@@ -216,7 +217,7 @@ export const logWaste = mutation({
  */
 export const openStocktake = mutation({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
   },
   returns: v.id("stocktakes"),
   handler: async (ctx, args) => {
@@ -252,19 +253,34 @@ export const setStocktakeLine = mutation({
       0
     );
 
-    await ctx.db.insert("stocktakeLines", {
-      stocktakeId: args.stocktakeId,
-      productId: args.productId,
-      countedQty: args.countedQty,
-      systemQty,
-      difference: args.countedQty - systemQty,
-    });
+    const existingLine = await ctx.db
+      .query("stocktakeLines")
+      .withIndex("by_stocktake", (q) => q.eq("stocktakeId", args.stocktakeId))
+      .filter((q) => q.eq(q.field("productId"), args.productId))
+      .first();
+
+    if (existingLine) {
+      await ctx.db.patch(existingLine._id, {
+        countedQty: args.countedQty,
+        systemQty,
+        difference: args.countedQty - systemQty,
+      });
+    } else {
+      await ctx.db.insert("stocktakeLines", {
+        stocktakeId: args.stocktakeId,
+        productId: args.productId,
+        countedQty: args.countedQty,
+        systemQty,
+        difference: args.countedQty - systemQty,
+      });
+    }
+    return null;
   },
 });
 
 export const confirmStocktake = mutation({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
     stocktakeId: v.id("stocktakes"),
   },
   returns: v.null(),
@@ -332,7 +348,7 @@ export const confirmStocktake = mutation({
  */
 export const getStockByProduct = query({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
     productId: v.id("products"),
   },
   returns: v.number(),
@@ -355,17 +371,35 @@ export const getStockByProduct = query({
  */
 export const recordSale = mutation({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
     productId: v.id("products"),
     qty: v.number(),
     price: v.number(),
+    source: v.optional(v.union(v.literal("manual"), v.literal("square"))),
+    externalId: v.optional(v.string()),
   },
   returns: v.id("sales"),
   handler: async (ctx, args) => {
     await requireStoreMember(ctx, args.storeId);
 
+    // Idempotency: reject duplicate externalId
+    if (args.externalId) {
+      const existing = await ctx.db
+        .query("sales")
+        .withIndex("by_external_id", (q) => q.eq("externalId", args.externalId))
+        .first();
+      if (existing) {
+        throw new Error("Duplicate externalId: sale already recorded");
+      }
+    }
+
     if (args.qty <= 0) {
       throw new Error("Quantity must be positive");
+    }
+
+    const product = await ctx.db.get(args.productId);
+    if (!product || (product as any).storeId !== args.storeId) {
+      throw new Error("Product not found");
     }
 
     // Fetch batches for this product, sorted by expiry date (FEFO)
@@ -379,7 +413,7 @@ export const recordSale = mutation({
       .collect();
 
     let remaining = args.qty;
-    const deductions: { batchId: string; qty: number }[] = [];
+    const deductions: { batchId: any; qty: number }[] = [];
 
     for (const batch of batches) {
       if (remaining <= 0) break;
@@ -400,7 +434,8 @@ export const recordSale = mutation({
       qty: args.qty,
       price: args.price,
       soldAt,
-      source: "manual",
+      source: args.source ?? "manual",
+      externalId: args.externalId,
     });
 
     // Subtract from batches (read-modify-write within transaction)
@@ -421,7 +456,7 @@ export const recordSale = mutation({
  */
 export const listWasteLogs = query({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
   },
   returns: v.array(
     v.object({
@@ -450,5 +485,37 @@ export const listWasteLogs = query({
       dollarValue: w.dollarValue,
       createdAt: w.createdAt,
     }));
+  },
+});
+
+/**
+ * Query: list stocktakes for a store, newest first.
+ */
+export const listStocktakes = query({
+  args: {
+    storeId: v.id("stores"),
+  },
+  returns: v.array(
+    v.object({
+      id: v.id("stocktakes"),
+      status: v.union(v.literal("open"), v.literal("confirmed")),
+      createdAt: v.number(),
+      confirmedAt: v.union(v.number(), v.null()),
+    })
+  ),
+  handler: async (ctx, args) => {
+    await requireStoreMember(ctx, args.storeId);
+    const stocktakes = await ctx.db
+      .query("stocktakes")
+      .withIndex("by_store", (q) => q.eq("storeId", args.storeId))
+      .collect();
+    return stocktakes
+      .map((s: any) => ({
+        id: s._id,
+        status: s.status as "open" | "confirmed",
+        createdAt: s.createdAt,
+        confirmedAt: s.confirmedAt ?? null,
+      }))
+      .sort((a: any, b: any) => b.createdAt - a.createdAt);
   },
 });

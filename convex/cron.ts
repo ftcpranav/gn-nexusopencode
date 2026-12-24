@@ -8,8 +8,8 @@ const crons = cronJobs();
 crons.interval(
   "reconcileSquareOrders",
   { seconds: 3600 },
-  api.square.reconcileSquareOrders,
-  "" // storeId — would be set per-store in production
+  api.square.reconcileAllSquareOrders,
+  {}
 );
 
 export default crons;

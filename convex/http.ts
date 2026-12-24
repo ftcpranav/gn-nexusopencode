@@ -6,6 +6,7 @@ const http = httpRouter();
 http.route({
   path: "/square/webhook",
   method: "POST",
-}, squareWebhook);
+  handler: squareWebhook,
+});
 
 export default http;

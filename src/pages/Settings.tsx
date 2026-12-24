@@ -1,25 +1,22 @@
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
-import { api } from "../../convex/_generated/api";
 import {
   User,
   Mail,
   ShieldAlert,
   Link,
   LogOut,
-  ArrowRight,
   Bell,
   Smartphone,
   RotateCcw,
   Monitor,
   AlertCircle,
+  Package,
 } from "lucide-react";
 import { useStore } from "../contexts/DataProvider";
-import { isConvexConfigured } from "../convex/client";
 
-export function Settings({ storeId }: { storeId: string | null }) {
+export function Settings({ storeId: _storeId }: { storeId: string | null }) {
   const [activeTab, setActiveTab] = useState<"store" | "team" | "suppliers" | "notifications" | "connections" | "account" | "mode">("store");
-  const { mode, setMode, isLiveConfigured } = useStore();
+  const { mode, setMode, isLiveConfigured, store } = useStore();
 
   const tabs = [
     { id: "store", label: "Store details", icon: User },
@@ -30,6 +27,46 @@ export function Settings({ storeId }: { storeId: string | null }) {
     { id: "mode", label: "Mode", icon: Monitor },
     { id: "account", label: "Account", icon: LogOut },
   ];
+
+  const handleResetDemo = () => {
+    if (mode !== "demo") {
+      alert("Reset demo data is only available in demo mode");
+      return;
+    }
+    if (!window.confirm("Reset all demo data to initial state?")) return;
+    store
+      .reset()
+      .then(() => {
+        // Reseeded data is in the singleton; reload to rehydrate the UI
+        window.location.reload();
+      })
+      .catch(() => {
+        alert("Demo data could not be reset");
+      });
+  };
+
+  const handleSimulateSale = async () => {
+    if (mode !== "demo") {
+      alert("Simulate sale is only available in demo mode");
+      return;
+    }
+    try {
+      const products = await store.getProducts();
+      for (const p of products) {
+        const batches = await store.getBatches(p.id);
+        const batchWithStock = batches.find((b) => b.quantity > 0);
+        if (!batchWithStock) continue;
+        const qty = Math.min(1, batchWithStock.quantity);
+        if (qty <= 0) continue;
+        await store.recordSale(p.id, qty, p.price);
+        alert(`Simulated sale of ${qty} × ${p.name} at ${p.price / 100} per unit`);
+        return;
+      }
+      alert("No stock available to simulate a sale");
+    } catch (err) {
+      alert("Failed to simulate sale");
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -299,20 +336,15 @@ export function Settings({ storeId }: { storeId: string | null }) {
                 {mode === "demo" ? "✓ Active" : "Switch to demo"}
               </button>
               <button
-                onClick={() => {
-                  if (window.confirm("Reset all demo data to initial state?")) {
-                    // DemoStore is a singleton - we'll need to trigger reset
-                    window.location.reload();
-                  }
-                }}
+                onClick={handleResetDemo}
                 className="flex-1 py-2.5 rounded-lg font-medium text-sm text-on-surface-variant bg-surface-bright border border-outline hover:bg-surface-container-high transition-colors"
               >
-                <RotateCcw size={16} className="mr-1" /> Reset demo data
+                <RotateCcw size={16} className="mr-1 inline" /> Reset demo data
               </button>
             </div>
             <button
               className="w-full mt-3 py-2.5 btn-outline flex items-center justify-center gap-2 text-sm"
-              onClick={() => {}}
+              onClick={handleSimulateSale}
             >
               <Package size={16} /> Simulate a sale
             </button>
@@ -323,7 +355,7 @@ export function Settings({ storeId }: { storeId: string | null }) {
             <h2 className="text-sm font-medium text-on-surface-variant mb-4">
               Live mode
             </h2>
-            {isConvexConfigured() ? (
+            {isLiveConfigured ? (
               <>
                 <p className="text-sm text-on-surface-variant mb-4">
                   Your own store with Convex backend, multi-user support, and Square integration.

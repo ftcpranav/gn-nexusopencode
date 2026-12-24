@@ -1,24 +1,36 @@
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexProvider } from "convex/react";
 import { api } from "../convex/_generated/api";
-import React from "react";
 import ReactDOM from "react-dom/client";
 import { convex } from "./convex/client";
+import { DataProvider } from "./contexts/DataProvider";
 import { App } from "./App";
 
+const appTree = (
+  <DataProvider>
+    <App />
+  </DataProvider>
+);
+
+// Demo mode must work with zero configuration: only mount the Convex
+// providers when VITE_CONVEX_URL is set, otherwise render the demo tree.
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <ConvexProvider client={convex}>
-    <ConvexAuthProvider
-      client={convex}
-      api={{
-        refreshSession: api.auth.refreshSession,
-        signOut: api.auth.signOut,
-        isAuthenticated: api.auth.isAuthenticated,
-      }}
-    >
-      <App />
-    </ConvexAuthProvider>
-  </ConvexProvider>
+  convex ? (
+    <ConvexProvider client={convex}>
+      <ConvexAuthProvider
+        client={convex}
+        api={{
+          refreshSession: api.auth.refreshSession,
+          signOut: api.auth.signOut,
+          isAuthenticated: api.auth.isAuthenticated,
+        }}
+      >
+        {appTree}
+      </ConvexAuthProvider>
+    </ConvexProvider>
+  ) : (
+    appTree
+  )
 );
 
 // Register service worker for PWA offline support

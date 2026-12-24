@@ -1,5 +1,4 @@
-import React from "react";
-import { ParsedPackingSlip, PackingSlipReviewProps } from "../types/packing-slip";
+import type { PackingSlipReviewProps } from "../types/packing-slip";
 import { Plus, Trash2, Edit2, Check, ChevronRight } from "lucide-react";
 
 export function PackingSlipReview({
@@ -118,11 +117,11 @@ export function PackingSlipReview({
         <button
           onClick={() => onConfirm(slip)}
           disabled={needsReview}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 ${
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 ${
             needsReview
               ? "bg-surface-bright text-on-surface border border-outline cursor-not-allowed"
               : "bg-primary text-on-primary"
-          }"
+          }`}
         >
           {needsReview ? (
             <>

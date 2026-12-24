@@ -6,10 +6,10 @@ import { forecastProduct } from "./forecast";
 /**
  * Generate the next short per-store order number (e.g. #4082).
  */
-async function nextOrderNumber(ctx: any, storeId: string): Promise<string> {
+async function nextOrderNumber(ctx: any, storeId: any): Promise<string> {
   const latest = await ctx.db
     .query("orders")
-    .withIndex("by_store", (q) => q.eq("storeId", storeId))
+    .withIndex("by_store", (q: any) => q.eq("storeId", storeId))
     .order("desc")
     .first();
   let next = 4001;
@@ -27,7 +27,7 @@ async function nextOrderNumber(ctx: any, storeId: string): Promise<string> {
  */
 export const listOrders = query({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
     status: v.optional(v.union(v.literal("draft"), v.literal("sent"), v.literal("received"), v.literal("cancelled"))),
   },
   returns: v.array(
@@ -117,7 +117,7 @@ export const getOrderLines = query({
  */
 export const suggestOrders = mutation({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
   },
   returns: v.array(v.id("orders")),
   handler: async (ctx, args) => {
@@ -160,11 +160,6 @@ export const suggestOrders = mutation({
         .query("batches")
         .withIndex("by_product", (q) => q.eq("productId", product._id))
         .collect();
-
-      const currentStock = batches.reduce(
-        (sum: number, b: any) => sum + (b.quantity as number),
-        0
-      );
 
       const sales7dResult = await ctx.db
         .query("sales")
@@ -236,11 +231,12 @@ export const suggestOrders = mutation({
     const createdOrderIds: string[] = [];
 
     for (const [supplierId, items] of bySupplier.entries()) {
+      if (!supplierId) continue;
       // Create draft order
       const number = await nextOrderNumber(ctx, args.storeId);
       const orderId = await ctx.db.insert("orders", {
         storeId: args.storeId,
-        supplierId: supplierId || "",
+        supplierId: supplierId as any,
         number,
         status: "draft",
         expectedDate: undefined,
@@ -251,7 +247,7 @@ export const suggestOrders = mutation({
       for (const item of items) {
         await ctx.db.insert("orderLines", {
           orderId,
-          productId: item.productId,
+          productId: item.productId as any,
           qty: item.suggestedQty,
           unitCost: 0,
           receivedQty: 0,
@@ -261,7 +257,7 @@ export const suggestOrders = mutation({
       // Determine expected delivery date respecting supplier delivery days
       let expectedDate = today.toISOString().split("T")[0];
       if (supplierId) {
-        const supplier = await ctx.db.get(supplierId);
+        const supplier = await ctx.db.get(supplierId as any);
         const leadTimeDays = supplier ? (supplier as any).leadTimeDays : 7;
         const deliveryDays = supplier ? (supplier as any).deliveryDays : [];
 
@@ -306,7 +302,7 @@ export const suggestOrders = mutation({
  */
 export const createDraftOrder = mutation({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
     supplierId: v.id("suppliers"),
   },
   returns: v.id("orders"),
@@ -339,7 +335,7 @@ export const createDraftOrder = mutation({
  */
 export const addOrderLine = mutation({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
     orderId: v.id("orders"),
     productId: v.id("products"),
     qty: v.number(),
@@ -379,7 +375,7 @@ export const addOrderLine = mutation({
  */
 export const approveAndSendOrder = mutation({
   args: {
-    storeId: v.string(),
+    storeId: v.id("stores"),
     orderId: v.id("orders"),
   },
   returns: v.id("orders"),
@@ -407,5 +403,53 @@ export const approveAndSendOrder = mutation({
     });
 
     return order._id;
+  },
+});
+
+/**
+ * updateOrderLine: Patch an order line and keep the order total in sync.
+ */
+export const updateOrderLine = mutation({
+  args: {
+    storeId: v.id("stores"),
+    orderLineId: v.id("orderLines"),
+    patch: v.object({
+      productId: v.optional(v.id("products")),
+      qty: v.optional(v.number()),
+      unitCost: v.optional(v.number()),
+      receivedQty: v.optional(v.number()),
+    }),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireStoreMember(ctx, args.storeId);
+
+    const line = await ctx.db.get(args.orderLineId);
+    if (!line) throw new Error("Order line not found");
+    const order = await ctx.db.get((line as any).orderId);
+    if (!order || (order as any).storeId !== args.storeId) {
+      throw new Error("Order not found");
+    }
+
+    const p = args.patch;
+    const patch: Record<string, unknown> = {};
+    if (p.productId !== undefined) patch.productId = p.productId;
+    if (p.qty !== undefined) patch.qty = p.qty;
+    if (p.unitCost !== undefined) patch.unitCost = p.unitCost;
+    if (p.receivedQty !== undefined) patch.receivedQty = p.receivedQty;
+
+    const newQty = p.qty ?? ((line as any).qty as number);
+    const newCost = p.unitCost ?? ((line as any).unitCost as number);
+    const oldQty = (line as any).qty as number;
+    const oldCost = (line as any).unitCost as number;
+    const delta = newQty * newCost - oldQty * oldCost;
+
+    await ctx.db.patch(args.orderLineId, patch as any);
+    if (delta !== 0) {
+      await ctx.db.patch((order as any)._id, {
+        total: (((order as any).total as number) || 0) + delta,
+      });
+    }
+    return null;
   },
 });

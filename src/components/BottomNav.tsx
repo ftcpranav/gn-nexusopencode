@@ -4,8 +4,6 @@ import {
   Package,
   ShoppingCart,
   MoreHorizontal,
-  Trash2,
-  Barcode,
 } from "lucide-react";
 
 const navItems = [

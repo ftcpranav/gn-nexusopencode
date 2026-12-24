@@ -5,8 +5,9 @@
  * UI components use useStore() and never know which store is underneath.
  */
 
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
-import type { DataStore, StoreEvent } from "../data/types";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import type { ReactNode } from "react";
+import type { DataStore } from "../data/types";
 import { demoStore } from "../data/demo-store";
 import { ConvexStore } from "../data/convex-store";
 import { convex, isConvexConfigured } from "../convex/client";
@@ -20,21 +21,26 @@ interface DataContextValue {
   mode: Mode;
   isLiveConfigured: boolean;
   setMode: (mode: Mode) => void;
+  /** Called by the live-mode shell once the signed-in user's store is known. */
+  configureLiveStore: (storeId: string | null) => void;
 }
 
 const DataContext = createContext<DataContextValue | null>(null);
 
-function buildLiveStore(): DataStore {
-  return new ConvexStore({
-    query: async (func: any, args?: any) => {
-      if (!convex) throw new Error("Convex not configured");
-      return convex.query(func, args);
+function buildLiveStore(storeId: string): DataStore {
+  return new ConvexStore(
+    {
+      query: async (func: any, args?: any) => {
+        if (!convex) throw new Error("Convex not configured");
+        return convex.query(func, args);
+      },
+      mutation: async (func: any, args?: any) => {
+        if (!convex) throw new Error("Convex not configured");
+        return convex.mutation(func, args);
+      },
     },
-    mutation: async (func: any, args?: any) => {
-      if (!convex) throw new Error("Convex not configured");
-      return convex.mutation(func, args);
-    },
-  });
+    storeId
+  );
 }
 
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -42,7 +48,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (typeof window === "undefined") return "demo";
     try {
       const saved = localStorage.getItem(MODE_KEY);
-      if (saved === "demo" || saved === "live") return saved;
+      if (saved === "demo") return "demo";
+      if (saved === "live" && isConvexConfigured) return "live";
     } catch {
       // localStorage blocked
     }
@@ -50,21 +57,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
   });
 
   const [store, setStore] = useState<DataStore>(demoStore);
+  const [liveStoreId, setLiveStoreId] = useState<string | null>(null);
   const isLiveConfigured = isConvexConfigured;
 
   // Initialize store based on mode
   useEffect(() => {
-    if (mode === "demo") {
+    if (mode === "demo" || !isLiveConfigured) {
       setStore(demoStore);
-    } else {
-      if (!isLiveConfigured) {
-        setStore(demoStore);
-        setModeState("demo");
-      } else {
-        setStore(buildLiveStore());
-      }
+    } else if (liveStoreId) {
+      setStore(buildLiveStore(liveStoreId));
     }
-  }, [mode, isLiveConfigured]);
+  }, [mode, isLiveConfigured, liveStoreId]);
 
   const setMode = useCallback((next: Mode) => {
     if (next === "live" && !isLiveConfigured) {
@@ -78,8 +81,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, [isLiveConfigured]);
 
+  const configureLiveStore = useCallback((storeId: string | null) => {
+    setLiveStoreId(storeId);
+  }, []);
+
   useEffect(() => {
-    const unsub = store.subscribe((event: StoreEvent) => {
+    const unsub = store.subscribe(() => {
       // Store events propagate; UI re-renders via subscriptions to individual queries
     });
     return unsub;
@@ -90,6 +97,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     mode,
     isLiveConfigured,
     setMode,
+    configureLiveStore,
   };
 
   return (

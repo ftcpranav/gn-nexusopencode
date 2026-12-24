@@ -20,10 +20,7 @@ import type {
   StoreEvent,
   DataStore,
 } from "./types";
-import {
-  deductStockFefo,
-  type FefoResult as CoreFefoResult,
-} from "../core/fefo";
+import { deductStockFefo } from "../core/fefo";
 import { setStocktakeLine as coreSetStocktakeLine } from "../core/stocktake";
 import {
   applyStocktake,
@@ -32,16 +29,10 @@ import {
 import {
   getReorderSuggestionsPure,
 } from "../core/forecast";
-import {
-  nextOrderNumber,
-  groupSuggestionsBySupplier,
-} from "../core/orders";
-import { forecastProduct } from "../core/forecast";
+import { nextOrderNumber } from "../core/orders";
 import { todayIso, addDays } from "../core/date";
-import type { CoreProduct, CoreBatch, CoreSupplier } from "../core/types";
 
 const STORAGE_KEY = "gn-nexus-demo-store";
-const SEED_STORE_NAME = "Maria's Bakery";
 
 // ---------- Seed data ----------
 
@@ -356,9 +347,19 @@ export class DemoStore implements DataStore {
   async updateOrderLine(orderLineId: string, patch: Partial<OrderLine>): Promise<void> {
     const idx = this.orderLines.findIndex((l) => l.id === orderLineId);
     if (idx === -1) return;
-    this.orderLines[idx] = { ...this.orderLines[idx], ...patch };
-    const orderId = this.orderLines[idx].orderId;
-    this.emit({ type: "orderLines", orderId });
+    const line = this.orderLines[idx];
+    const oldQty = line.qty;
+    const oldCost = line.unitCost;
+    this.orderLines[idx] = { ...line, ...patch };
+    const updated = this.orderLines[idx];
+
+    const delta = updated.qty * updated.unitCost - oldQty * oldCost;
+    if (delta !== 0) {
+      const order = this.orders.find((o) => o.id === updated.orderId);
+      if (order) order.total += delta;
+    }
+
+    this.emit({ type: "orderLines", orderId: updated.orderId });
   }
 
   async sendOrder(orderId: string): Promise<void> {
@@ -396,7 +397,7 @@ export class DemoStore implements DataStore {
     // FEFO deduction using core
     const productBatches = this.batches.filter((b) => b.productId === productId && b.quantity > 0);
     const { batches: newBatches, result } = deductStockFefo(
-      productBatches as unknown as CoreBatch[],
+      productBatches,
       qty
     );
 
@@ -528,7 +529,11 @@ export class DemoStore implements DataStore {
       this.settings = {
         id: "settings-1",
         storeId: "store-1",
-        ...patch,
+        expiryWarningDays: patch.expiryWarningDays ?? 3,
+        dateFormat: patch.dateFormat ?? "DD/MM/YYYY",
+        notifyLowStock: patch.notifyLowStock ?? true,
+        notifyExpiry: patch.notifyExpiry ?? true,
+        notifyWaste: patch.notifyWaste ?? true,
       };
     } else {
       this.settings = { ...this.settings, ...patch };
@@ -562,10 +567,10 @@ export class DemoStore implements DataStore {
     const suppliers = new Map(this.suppliers.map((s) => [s.id, s]));
 
     return getReorderSuggestionsPure({
-      products: this.products as unknown as CoreProduct[],
-      batchesByProduct: batchesByProduct as unknown as Map<string, CoreBatch[]>,
-      salesByProduct: salesByProduct as Map<string, { sales7d: number; sales30d: number }>,
-      suppliers: suppliers as unknown as Map<string, any>,
+      products: this.products,
+      batchesByProduct,
+      salesByProduct,
+      suppliers,
       today,
     });
   }

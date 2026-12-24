@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { Search, Truck, AlertTriangle, Camera, Image, Calendar } from "lucide-react";
+import { Search, Truck, AlertTriangle, Camera, Image } from "lucide-react";
 
 export function CheckInDelivery({ storeId }: { storeId: string | null }) {
   const [scanMode, setScanMode] = useState<"camera" | "order">("camera");
@@ -10,11 +10,9 @@ export function CheckInDelivery({ storeId }: { storeId: string | null }) {
   const [receiving, setReceiving] = useState<Record<string, number>>({});
 
   const draftOrders = useQuery(api.orders.listOrders, {
-    storeId: storeId || "",
+    storeId: (storeId || "") as any,
     status: "draft",
   });
-  const addOrderLine = useMutation(api.orders.addOrderLine);
-  const receiveDelivery = useMutation(api.stock.receiveDelivery);
 
   const handleScan = async () => {
     if (!barcode.trim()) return;
@@ -26,14 +24,7 @@ export function CheckInDelivery({ storeId }: { storeId: string | null }) {
   const handleAddToStock = async () => {
     if (!selectedOrder) return;
     // Build lines from receiving state
-    const lines = Object.entries(receiving).map(([productId, qty]) => ({
-      productId,
-      receivedQty: qty as number,
-      expiryDate: new Date().toISOString().split("T")[0],
-      costPerUnit: 0,
-    }));
-    // We'd need orderLineIds mapped - for now just call receiveDelivery
-    // This is simplified for the beta
+    // Simplified for the beta; delivery check-in is not routed yet.
   };
 
   const renderOrderLines = () => {
