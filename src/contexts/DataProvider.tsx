@@ -5,7 +5,7 @@
  * UI components use useStore() and never know which store is underneath.
  */
 
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import type { ReactNode } from "react";
 import type { DataStore } from "../data/types";
 import { demoStore } from "../data/demo-store";
@@ -20,6 +20,8 @@ interface DataContextValue {
   store: DataStore;
   mode: Mode;
   isLiveConfigured: boolean;
+  /** True once the live store has a storeId (always true in demo mode). */
+  isLiveStoreReady: boolean;
   setMode: (mode: Mode) => void;
   /** Called by the live-mode shell once the signed-in user's store is known. */
   configureLiveStore: (storeId: string | null) => void;
@@ -56,18 +58,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return "demo";
   });
 
-  const [store, setStore] = useState<DataStore>(demoStore);
   const [liveStoreId, setLiveStoreId] = useState<string | null>(null);
   const isLiveConfigured = isConvexConfigured;
 
-  // Initialize store based on mode
-  useEffect(() => {
-    if (mode === "demo" || !isLiveConfigured) {
-      setStore(demoStore);
-    } else if (liveStoreId) {
-      setStore(buildLiveStore(liveStoreId));
-    }
+  // Build the live store synchronously when we have a store id, so children
+  // never render against the demo store while in live mode.
+  const liveStore = useMemo<DataStore | null>(() => {
+    if (mode !== "live" || !isLiveConfigured || !liveStoreId) return null;
+    return buildLiveStore(liveStoreId);
   }, [mode, isLiveConfigured, liveStoreId]);
+
+  const store = liveStore ?? demoStore;
+  const isLiveStoreReady =
+    mode !== "live" || !isLiveConfigured || liveStore !== null;
 
   const setMode = useCallback((next: Mode) => {
     if (next === "live" && !isLiveConfigured) {
@@ -96,6 +99,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     store,
     mode,
     isLiveConfigured,
+    isLiveStoreReady,
     setMode,
     configureLiveStore,
   };

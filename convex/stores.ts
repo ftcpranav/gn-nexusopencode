@@ -1,19 +1,26 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { getCurrentUserId } from "./helpers";
+import { seedDefaultSettings, seedStoreSampleData } from "./seed";
 
 export const create = mutation({
   args: {
     name: v.string(),
+    withSampleData: v.optional(v.boolean()),
   },
   returns: v.id("stores"),
   handler: async (ctx, args) => {
+    const name = args.name.trim();
+    if (!name) {
+      throw new Error("Store name is required");
+    }
+
     const userId = await getCurrentUserId(ctx);
     if (!userId) {
       throw new Error("Unauthenticated");
     }
     const storeId = await ctx.db.insert("stores", {
-      name: args.name,
+      name,
       ownerId: userId,
       dateFormat: "DD/MM/YYYY",
       expiryWarningDays: 3,
@@ -24,6 +31,12 @@ export const create = mutation({
       userId,
       role: "owner",
     });
+
+    await seedDefaultSettings(ctx, storeId);
+    if (args.withSampleData) {
+      await seedStoreSampleData(ctx, storeId);
+    }
+
     return storeId;
   },
 });

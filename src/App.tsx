@@ -138,7 +138,7 @@ function DemoApp() {
 function LiveApp() {
   const token = useAuthToken();
   const isAuthenticated = token !== null;
-  const { configureLiveStore } = useStore();
+  const { configureLiveStore, isLiveStoreReady } = useStore();
   const [page, setPage] = useState<"login" | "signup" | "createStore" | "app">("login");
 
   const currentStore = useQuery(api.stores.getCurrentStore, {});
@@ -169,11 +169,29 @@ function LiveApp() {
     );
   }
 
-  // Authenticated but no store yet: run the setup wizard
-  if (page === "createStore" || !currentStore) {
+  // Store creation wizard (explicit, or first authenticated visit with no store)
+  if (page === "createStore" || (!currentStore && page !== "app")) {
     return (
       <div className="min-h-screen bg-surface">
         <CreateStore onDone={() => setPage("app")} />
+      </div>
+    );
+  }
+
+  // Just finished creating a store: wait for the reactive query to return it.
+  if (!currentStore) {
+    return (
+      <div className="min-h-screen bg-surface flex items-center justify-center">
+        <p className="text-sm text-on-surface-variant">Setting up your store…</p>
+      </div>
+    );
+  }
+
+  // Wait for the store-scoped ConvexStore before rendering any pages.
+  if (!isLiveStoreReady) {
+    return (
+      <div className="min-h-screen bg-surface flex items-center justify-center">
+        <p className="text-sm text-on-surface-variant">Connecting to your store…</p>
       </div>
     );
   }

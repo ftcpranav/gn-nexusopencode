@@ -130,7 +130,7 @@ function seedOrder(): Order {
     supplierId: "s1",
     status: "draft",
     expectedDate: null,
-    total: 0,
+    total: 4420,
     createdAt: Date.now(),
   };
 }
