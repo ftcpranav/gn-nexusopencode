@@ -1,140 +1,122 @@
-import { useState, useEffect, useCallback } from "react";
-import { Search, Plus, Trash2, QrCode, AlertTriangle, DollarSign } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  AlertTriangle,
+  Clock,
+  ClipboardList,
+  Package,
+  Plus,
+  Search,
+} from "lucide-react";
 import { useStore } from "../contexts/DataProvider";
-import type { Product } from "../core/types";
+import { useStoreData } from "../hooks/useStoreData";
+import { PageHeader } from "../components/PageHeader";
+import { InlineMessage } from "../components/InlineMessage";
 import { daysToExpiry, todayIso } from "../core/date";
+import type { Product } from "../core/types";
+
+type Filter = "all" | "low" | "expiring";
+
+interface StockRow {
+  product: Product;
+  stock: number;
+  isLow: boolean;
+  isExpiring: boolean;
+}
 
 export function Stock({ storeId: _storeId }: { storeId: string | null }) {
   const { store } = useStore();
+  const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "low" | "expiring">("all");
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [stockByProduct, setStockByProduct] = useState<Record<string, number>>({});
-  const [expiringIds, setExpiringIds] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState<Filter>("all");
 
-  const load = useCallback(async () => {
-    try {
-      const list = await store.getProducts();
-      const settings = await store.getSettings();
-      const warningDays = settings?.expiryWarningDays ?? 3;
-      const today = todayIso();
-      const stockMap: Record<string, number> = {};
-      const expiring = new Set<string>();
-      for (const p of list) {
-        const batches = await store.getBatches(p.id);
-        stockMap[p.id] = batches.reduce((sum, b) => sum + b.quantity, 0);
-        if (
-          batches.some((b) => {
-            if (b.quantity <= 0) return false;
-            const dte = daysToExpiry(b.expiryDate, today);
-            return dte >= 0 && dte <= warningDays;
-          })
-        ) {
-          expiring.add(p.id);
-        }
-      }
-      setProducts(list);
-      setStockByProduct(stockMap);
-      setExpiringIds(expiring);
-    } catch {
-      // Store not ready
+  const { data, loading, error, reload } = useStoreData(async () => {
+    const [products, settings] = await Promise.all([
+      store.getProducts(),
+      store.getSettings(),
+    ]);
+    const warningDays = settings?.expiryWarningDays ?? 3;
+    const today = todayIso();
+
+    const rows: StockRow[] = await Promise.all(
+      products.map(async (product) => {
+        const batches = await store.getBatches(product.id);
+        const stock = batches.reduce((sum, b) => sum + b.quantity, 0);
+        const isExpiring = batches.some((b) => {
+          if (b.quantity <= 0) return false;
+          const dte = daysToExpiry(b.expiryDate, today);
+          return dte >= 0 && dte <= warningDays;
+        });
+        return {
+          product,
+          stock,
+          isLow: stock <= product.lowStockBuffer,
+          isExpiring,
+        };
+      })
+    );
+    rows.sort((a, b) => a.product.name.localeCompare(b.product.name));
+    return rows;
+  }, []);
+
+  const rows = data ?? [];
+  const lowCount = rows.filter((r) => r.isLow).length;
+  const expiringCount = rows.filter((r) => r.isExpiring).length;
+
+  const term = search.trim().toLowerCase();
+  const filtered = rows.filter(({ product, isLow, isExpiring }) => {
+    if (term) {
+      const haystack = `${product.name} ${product.sku ?? ""} ${product.category ?? ""}`.toLowerCase();
+      if (!haystack.includes(term)) return false;
     }
-  }, [store]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const filteredProducts = products.filter((p) => {
-    const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase());
-    if (!matchesSearch) return false;
-    if (filter === "low") return (stockByProduct[p.id] ?? 0) <= p.lowStockBuffer;
-    if (filter === "expiring") return expiringIds.has(p.id);
+    if (filter === "low") return isLow;
+    if (filter === "expiring") return isExpiring;
     return true;
   });
 
-  const handleLogWaste = async (product: Product) => {
-    try {
-      const batches = await store.getBatches(product.id);
-      const batch = batches
-        .filter((b) => b.quantity > 0)
-        .sort(
-          (a, b) =>
-            new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime()
-        )[0];
-      if (!batch) {
-        alert("No stock to log as waste");
-        return;
-      }
-      const qty = Math.min(1, batch.quantity);
-      await store.logWaste(
-        product.id,
-        batch.id,
-        qty,
-        "Spoilage",
-        batch.costPerUnit * qty
-      );
-      await load();
-    } catch {
-      alert("Could not log waste");
-    }
-  };
-
-  const handleSellOne = async (product: Product) => {
-    try {
-      await store.recordSale(product.id, 1, product.price);
-      await load();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not record sale");
-    }
-  };
+  const chips: Array<{ value: Filter; label: string }> = [
+    { value: "all", label: `All (${rows.length})` },
+    { value: "low", label: `Low stock (${lowCount})` },
+    { value: "expiring", label: `Expiring soon (${expiringCount})` },
+  ];
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-semibold">Stock</h1>
-          <p className="text-sm text-on-surface-variant">
-            Manage your inventory and batches
-          </p>
-        </div>
-        <button
-          className="btn-primary flex items-center gap-2"
-          onClick={() => setSelectedProduct(null)}
-        >
-          <Plus size={16} /> Add product
-        </button>
+      <PageHeader title="Stock" subtitle="Manage your inventory and batches">
+        <Link to="/stock/stocktake" className="btn-outline">
+          <ClipboardList size={18} className="mr-2" /> Stocktake
+        </Link>
+        <Link to="/stock/new" className="btn-primary">
+          <Plus size={18} className="mr-2" /> Add item
+        </Link>
+      </PageHeader>
+
+      <div className="relative">
+        <Search
+          className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-on-surface-variant pointer-events-none"
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          placeholder="Search products…"
+          aria-label="Search products"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="input pl-10"
+        />
       </div>
 
-      {/* Search */}
-      <div className="card">
-        <div className="relative">
-          <Search className="absolute left-3 top-3 w-4 h-4 text-on-surface-variant" />
-          <input
-            type="text"
-            placeholder="Search products…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="input pl-9"
-          />
-        </div>
-      </div>
-
-      {/* Filter chips */}
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {[
-          { value: "all", label: "All" },
-          { value: "low", label: "Low stock" },
-          { value: "expiring", label: "Expiring soon" },
-        ].map((chip) => (
+      <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter stock">
+        {chips.map((chip) => (
           <button
             key={chip.value}
-            onClick={() => setFilter(chip.value as "all" | "low" | "expiring")}
-            className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-colors ${
+            type="button"
+            onClick={() => setFilter(chip.value)}
+            aria-pressed={filter === chip.value}
+            className={`min-h-[44px] px-4 rounded-full text-base font-medium border whitespace-nowrap transition-colors ${
               filter === chip.value
                 ? "bg-primary text-on-primary border-primary"
-                : "border-outline text-on-surface-variant hover:bg-surface-bright"
+                : "bg-surface border-outline text-on-surface-variant hover:bg-surface-bright"
             }`}
           >
             {chip.label}
@@ -142,133 +124,98 @@ export function Stock({ storeId: _storeId }: { storeId: string | null }) {
         ))}
       </div>
 
-      {/* Product list */}
-      <div className="space-y-2">
-        {filteredProducts.length === 0 ? (
-          <div className="card text-center py-8">
-            <p className="text-on-surface-variant">No products found</p>
-          </div>
-        ) : (
-          filteredProducts.map((product) => {
-            const stock = stockByProduct[product.id] ?? 0;
-            const isLow = stock <= product.lowStockBuffer;
-            return (
-              <div
-                key={product.id}
-                className="card flex items-center justify-between p-3 cursor-pointer hover:bg-surface-bright transition-colors border-transparent hover:border-primary/50 group"
-                onClick={() => setSelectedProduct(product)}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-surface-bright flex items-center justify-center">
-                    <PackageIcon />
+      {loading && !data && (
+        <div className="card text-center py-8">
+          <p className="text-base text-on-surface-variant">Loading stock…</p>
+        </div>
+      )}
+
+      {error && (
+        <InlineMessage tone="error">
+          <p>Could not load stock: {error}</p>
+          <button type="button" onClick={() => void reload()} className="btn-outline mt-3">
+            Try again
+          </button>
+        </InlineMessage>
+      )}
+
+      {data && rows.length === 0 && (
+        <div className="card text-center py-10 space-y-3">
+          <Package size={32} className="mx-auto text-on-surface-variant" />
+          <h2 className="text-xl font-semibold text-on-background">No items yet</h2>
+          <p className="text-base text-on-surface-variant">
+            Add your first product to start tracking stock and batches.
+          </p>
+          <Link to="/stock/new" className="btn-primary inline-flex">
+            <Plus size={18} className="mr-2" /> Add your first item
+          </Link>
+        </div>
+      )}
+
+      {data && rows.length > 0 && filtered.length === 0 && (
+        <div className="card text-center py-8 space-y-3">
+          <p className="text-base text-on-surface-variant">
+            No items match your search or filter.
+          </p>
+          <button
+            type="button"
+            className="btn-outline"
+            onClick={() => {
+              setSearch("");
+              setFilter("all");
+            }}
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
+
+      {filtered.length > 0 && (
+        <div className="space-y-2">
+          {filtered.map(({ product, stock, isLow, isExpiring }) => (
+            <button
+              key={product.id}
+              type="button"
+              onClick={() => navigate(`/stock/${product.id}`)}
+              className="w-full card flex items-center justify-between gap-3 p-4 text-left hover:bg-surface-bright transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-lg bg-surface-bright flex items-center justify-center flex-shrink-0">
+                  <Package size={20} className="text-on-surface-variant" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-base font-medium text-on-background truncate">
+                    {product.name}
                   </div>
-                  <div>
-                    <div className="text-sm font-medium text-on-background group-hover:text-primary transition-colors">
-                      {product.name}
-                    </div>
-                    <div className="text-xs text-on-surface-variant">
-                      {product.sku ?? product.name} • {product.unit}
-                    </div>
+                  <div className="text-sm text-on-surface-variant truncate">
+                    {[product.sku, product.category, product.unit]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                    {isLow && (
+                      <span className="inline-flex items-center gap-1 text-sm font-medium px-2 py-0.5 rounded-full bg-error/10 text-error border border-error/30">
+                        <AlertTriangle size={14} /> Low stock
+                      </span>
+                    )}
+                    {isExpiring && (
+                      <span className="inline-flex items-center gap-1 text-sm font-medium px-2 py-0.5 rounded-full bg-amber-400/10 text-amber-400 border border-amber-400/30">
+                        <Clock size={14} /> Expiring soon
+                      </span>
+                    )}
                   </div>
                 </div>
-                <div className="flex items-center gap-4 text-right">
-                  <div className="text-right">
-                    <span className="text-sm font-medium text-on-background">{stock}</span>
-                    <span className="text-xs text-on-surface-variant block">
-                      {product.unit}
-                    </span>
-                  </div>
-                  {isLow && (
-                    <AlertTriangle size={14} className="text-error" aria-label="Low stock" />
-                  )}
+              </div>
+              <div className="text-right flex-shrink-0">
+                <div className="text-lg font-semibold text-on-background">{stock}</div>
+                <div className="text-sm text-on-surface-variant">
+                  {product.unit} · par {product.lowStockBuffer}
                 </div>
               </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Product detail modal */}
-      {selectedProduct && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-surface-container rounded-xl border border-outline w-full max-w-md p-5 relative">
-            <button
-              onClick={() => setSelectedProduct(null)}
-              className="absolute top-2 right-2 text-on-surface-variant hover:text-on-background"
-            >
-              <QrCode size={20} />
             </button>
-            <h2 className="text-lg font-semibold text-on-background mb-1">
-              {selectedProduct.name}
-            </h2>
-            <p className="text-xs text-on-surface-variant mb-4">
-              {selectedProduct.sku ?? selectedProduct.name} • {selectedProduct.unit}
-            </p>
-
-            <div className="space-y-3 mb-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-on-surface-variant">Current stock</span>
-                <span className="text-sm font-medium text-on-background">
-                  {stockByProduct[selectedProduct.id] ?? 0}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-on-surface-variant">Low stock buffer</span>
-                <span className="text-sm text-on-surface-variant">
-                  {selectedProduct.lowStockBuffer}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-on-surface-variant">Price / cost</span>
-                <span className="text-sm text-on-surface-variant">
-                  ${(selectedProduct.price / 100).toFixed(2)} / $
-                  {(selectedProduct.cost / 100).toFixed(2)}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 mb-4">
-              <button
-                onClick={() => handleLogWaste(selectedProduct)}
-                className="btn-outline flex items-center justify-center gap-2 text-sm"
-              >
-                <Trash2 size={16} /> Log waste
-              </button>
-              <button
-                onClick={() => handleSellOne(selectedProduct)}
-                className="btn-outline flex items-center justify-center gap-2 text-sm"
-              >
-                <DollarSign size={16} /> Sell 1
-              </button>
-            </div>
-
-            <button
-              onClick={() => setSelectedProduct(null)}
-              className="btn-ghost flex items-center justify-center gap-2 w-full text-sm"
-            >
-              <QrCode size={16} /> Close
-            </button>
-          </div>
+          ))}
         </div>
       )}
     </div>
-  );
-}
-
-function PackageIcon() {
-  return (
-    <svg
-      className="w-5 h-5 text-on-surface-variant"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"
-      />
-    </svg>
   );
 }
