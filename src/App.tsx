@@ -17,6 +17,8 @@ import { Stock } from "./pages/Stock";
 import { ProductForm } from "./pages/ProductForm";
 import { ProductDetail } from "./pages/ProductDetail";
 import { Orders } from "./pages/Orders";
+import { OrderDetail } from "./pages/OrderDetail";
+import { ReceiveDelivery } from "./pages/ReceiveDelivery";
 import { WasteLog } from "./pages/WasteLog";
 import { Reports } from "./pages/Reports";
 import { Settings } from "./pages/Settings";
@@ -85,6 +87,8 @@ function AppShell({ storeId }: { storeId: string | null }) {
             <Route path="/stock/:id" element={<ProductDetail />} />
             <Route path="/stock/:id/edit" element={<ProductForm />} />
             <Route path="/orders" element={<Orders storeId={storeId} />} />
+            <Route path="/orders/:id" element={<OrderDetail />} />
+            <Route path="/orders/:id/receive" element={<ReceiveDelivery />} />
             <Route path="/waste" element={<WasteLog storeId={storeId} />} />
             <Route path="/reports" element={<Reports storeId={storeId} />} />
             <Route path="/settings" element={<Settings storeId={storeId} />} />
