@@ -1,55 +1,148 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { Link } from "react-router-dom";
 import {
-  User,
-  Mail,
-  ShieldAlert,
-  Link,
-  LogOut,
   Bell,
-  Smartphone,
-  RotateCcw,
   Monitor,
-  AlertCircle,
   Package,
+  RotateCcw,
+  Store as StoreIcon,
+  Truck,
+  AlertCircle,
 } from "lucide-react";
 import { useStore } from "../contexts/DataProvider";
+import { useStoreData } from "../hooks/useStoreData";
+import { PageHeader } from "../components/PageHeader";
+import { InlineMessage } from "../components/InlineMessage";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { formatMoney, parseNonNegativeInt } from "../lib/format";
+
+type Tab = "store" | "notifications" | "mode";
+type Message = { tone: "success" | "error"; text: string } | null;
+
+const DATE_FORMATS = ["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"];
 
 export function Settings({ storeId: _storeId }: { storeId: string | null }) {
-  const [activeTab, setActiveTab] = useState<"store" | "team" | "suppliers" | "notifications" | "connections" | "account" | "mode">("store");
+  const [activeTab, setActiveTab] = useState<Tab>("store");
   const { mode, setMode, isLiveConfigured, store } = useStore();
 
-  const tabs = [
-    { id: "store", label: "Store details", icon: User },
-    { id: "team", label: "Team & invites", icon: ShieldAlert },
-    { id: "suppliers", label: "Suppliers", icon: Mail },
-    { id: "notifications", label: "Notifications", icon: Bell },
-    { id: "connections", label: "Connections", icon: Link },
-    { id: "mode", label: "Mode", icon: Monitor },
-    { id: "account", label: "Account", icon: LogOut },
-  ];
+  const { data, loading, error, reload } = useStoreData(async () => {
+    const [storeName, settings] = await Promise.all([
+      store.getStoreName(),
+      store.getSettings(),
+    ]);
+    return { storeName, settings };
+  }, []);
 
-  const handleResetDemo = () => {
-    if (mode !== "demo") {
-      alert("Reset demo data is only available in demo mode");
+  // Store details form
+  const [name, setName] = useState("");
+  const [dateFormat, setDateFormat] = useState("DD/MM/YYYY");
+  const [expiryWarningDays, setExpiryWarningDays] = useState("3");
+  const [initialized, setInitialized] = useState(false);
+  const [savingStore, setSavingStore] = useState(false);
+  const [storeMessage, setStoreMessage] = useState<Message>(null);
+
+  // Notification toggles
+  const [notifyLowStock, setNotifyLowStock] = useState(true);
+  const [notifyExpiry, setNotifyExpiry] = useState(true);
+  const [notifyWaste, setNotifyWaste] = useState(true);
+  const [savingNotifications, setSavingNotifications] = useState(false);
+  const [notifyMessage, setNotifyMessage] = useState<Message>(null);
+
+  // Demo tools
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [simulating, setSimulating] = useState(false);
+  const [demoMessage, setDemoMessage] = useState<Message>(null);
+
+  useEffect(() => {
+    if (!data || initialized) return;
+    setName(data.storeName);
+    const settings = data.settings;
+    if (settings) {
+      setDateFormat(settings.dateFormat);
+      setExpiryWarningDays(String(settings.expiryWarningDays));
+      setNotifyLowStock(settings.notifyLowStock);
+      setNotifyExpiry(settings.notifyExpiry);
+      setNotifyWaste(settings.notifyWaste);
+    }
+    setInitialized(true);
+  }, [data, initialized]);
+
+  const handleSaveStore = async (event: FormEvent) => {
+    event.preventDefault();
+    setStoreMessage(null);
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setStoreMessage({ tone: "error", text: "Store name is required." });
       return;
     }
-    if (!window.confirm("Reset all demo data to initial state?")) return;
-    store
-      .reset()
-      .then(() => {
-        // Reseeded data is in the singleton; reload to rehydrate the UI
-        window.location.reload();
-      })
-      .catch(() => {
-        alert("Demo data could not be reset");
+    const warningDays = parseNonNegativeInt(expiryWarningDays);
+    if (warningDays === null || warningDays > 90) {
+      setStoreMessage({
+        tone: "error",
+        text: "Expiry warning must be a whole number between 0 and 90 days.",
       });
+      return;
+    }
+    setSavingStore(true);
+    try {
+      if (data && trimmed !== data.storeName) {
+        await store.updateStoreName(trimmed);
+      }
+      await store.updateSettings({ dateFormat, expiryWarningDays: warningDays });
+      setStoreMessage({ tone: "success", text: "Store details saved." });
+    } catch (err) {
+      setStoreMessage({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Could not save store details.",
+      });
+    } finally {
+      setSavingStore(false);
+    }
+  };
+
+  const handleSaveNotifications = async (event: FormEvent) => {
+    event.preventDefault();
+    setNotifyMessage(null);
+    setSavingNotifications(true);
+    try {
+      await store.updateSettings({ notifyLowStock, notifyExpiry, notifyWaste });
+      setNotifyMessage({ tone: "success", text: "Notification preferences saved." });
+    } catch (err) {
+      setNotifyMessage({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Could not save preferences.",
+      });
+    } finally {
+      setSavingNotifications(false);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    if (mode !== "demo") {
+      setResetError("Reset demo data is only available in demo mode.");
+      return;
+    }
+    setResetting(true);
+    setResetError(null);
+    try {
+      await store.reset();
+      window.location.reload();
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : "Demo data could not be reset.");
+      setResetting(false);
+    }
   };
 
   const handleSimulateSale = async () => {
     if (mode !== "demo") {
-      alert("Simulate sale is only available in demo mode");
+      setDemoMessage({ tone: "error", text: "Simulate sale is only available in demo mode." });
       return;
     }
+    setSimulating(true);
+    setDemoMessage(null);
     try {
       const products = await store.getProducts();
       for (const p of products) {
@@ -59,348 +152,361 @@ export function Settings({ storeId: _storeId }: { storeId: string | null }) {
         const qty = Math.min(1, batchWithStock.quantity);
         if (qty <= 0) continue;
         await store.recordSale(p.id, qty, p.price);
-        alert(`Simulated sale of ${qty} × ${p.name} at ${p.price / 100} per unit`);
+        setDemoMessage({
+          tone: "success",
+          text: `Simulated sale of ${qty} × ${p.name} at ${formatMoney(p.price)} per unit.`,
+        });
         return;
       }
-      alert("No stock available to simulate a sale");
+      setDemoMessage({ tone: "error", text: "No stock available to simulate a sale." });
     } catch (err) {
-      alert("Failed to simulate sale");
+      setDemoMessage({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Failed to simulate sale.",
+      });
+    } finally {
+      setSimulating(false);
     }
   };
 
+  const tabClass = (active: boolean) =>
+    `flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg text-base font-medium whitespace-nowrap transition-colors ${
+      active
+        ? "bg-primary text-on-primary"
+        : "text-on-surface-variant hover:bg-surface-bright hover:text-on-background"
+    }`;
+
+  const toggleRow = (
+    id: string,
+    title: string,
+    description: string,
+    checked: boolean,
+    onChange: (value: boolean) => void
+  ) => (
+    <label
+      htmlFor={id}
+      className="flex items-center justify-between gap-4 p-3 rounded-lg bg-surface-bright border border-outline cursor-pointer min-h-[44px]"
+    >
+      <span>
+        <span className="block text-base text-on-background">{title}</span>
+        <span className="block text-sm text-on-surface-variant">{description}</span>
+      </span>
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="w-5 h-5 rounded bg-surface border-outline accent-primary flex-shrink-0"
+      />
+    </label>
+  );
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-lg font-semibold">Settings</h1>
-        <p className="text-sm text-on-surface-variant">
-          Manage your store and preferences
-        </p>
+    <div className="space-y-5 max-w-4xl">
+      <PageHeader title="Settings" subtitle="Manage your store and preferences" />
+
+      <div
+        className="flex gap-1 overflow-x-auto pb-2 border-b border-outline"
+        role="tablist"
+        aria-label="Settings sections"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "store"}
+          onClick={() => setActiveTab("store")}
+          className={tabClass(activeTab === "store")}
+        >
+          <StoreIcon size={18} /> Store details
+        </button>
+        <Link to="/settings/suppliers" className={tabClass(false)}>
+          <Truck size={18} /> Suppliers
+        </Link>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "notifications"}
+          onClick={() => setActiveTab("notifications")}
+          className={tabClass(activeTab === "notifications")}
+        >
+          <Bell size={18} /> Notifications
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "mode"}
+          onClick={() => setActiveTab("mode")}
+          className={tabClass(activeTab === "mode")}
+        >
+          <Monitor size={18} /> Mode
+        </button>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 overflow-x-auto pb-2 border-b border-outline">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id as any)}
-            className={`px-3 py-2 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === tab.id
-                ? "border-primary text-primary"
-                : "border-transparent text-on-surface-variant hover:text-on-surface"
-            }`}
-          >
-            {tab.label}
+      {loading && !data && (
+        <div className="card text-center py-8">
+          <p className="text-base text-on-surface-variant">Loading settings…</p>
+        </div>
+      )}
+
+      {error && (
+        <InlineMessage tone="error">
+          <p>Could not load settings: {error}</p>
+          <button type="button" className="btn-outline mt-3" onClick={() => void reload()}>
+            Try again
           </button>
-        ))}
-      </div>
+        </InlineMessage>
+      )}
 
-      {/* Tab content */}
-      {activeTab === "store" && (
-        <div className="space-y-4">
-          <div className="card p-4">
-            <h2 className="text-sm font-medium text-on-surface-variant mb-4">
-              Store details
-            </h2>
-            <div className="space-y-3">
+      {data && activeTab === "store" && (
+        <form onSubmit={handleSaveStore} className="space-y-4" noValidate>
+          {storeMessage && (
+            <InlineMessage tone={storeMessage.tone}>{storeMessage.text}</InlineMessage>
+          )}
+
+          <div className="card p-4 sm:p-5 space-y-4">
+            <h2 className="text-lg font-semibold text-on-background">Store details</h2>
+
+            <div>
+              <label htmlFor="settings-store-name" className="label">
+                Store name <span className="text-error">*</span>
+              </label>
+              <input
+                id="settings-store-name"
+                type="text"
+                className="input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="label">Store name</label>
-                <input type="text" defaultValue="Maria's Bakery" className="input" />
-              </div>
-              <div>
-                <label className="label">Date format</label>
-                <select className="input">
-                  <option>DD/MM/YYYY</option>
-                  <option>MM/DD/YYYY</option>
-                  <option>YYYY-MM-DD</option>
+                <label htmlFor="settings-date-format" className="label">
+                  Date format
+                </label>
+                <select
+                  id="settings-date-format"
+                  className="input"
+                  value={dateFormat}
+                  onChange={(e) => setDateFormat(e.target.value)}
+                >
+                  {DATE_FORMATS.map((format) => (
+                    <option key={format} value={format}>
+                      {format}
+                    </option>
+                  ))}
                 </select>
               </div>
-            </div>
-          </div>
-          <div className="card p-4">
-            <h2 className="text-sm font-medium text-on-surface-variant mb-4">
-              Alert thresholds
-            </h2>
-            <div className="space-y-4">
               <div>
-                <div className="flex justify-between mb-1">
-                  <span className="text-sm text-on-surface-variant">Low stock alert</span>
-                  <span className="text-sm text-on-surface">10 units</span>
-                </div>
-                <input type="range" min="0" max="100" defaultValue="10" className="w-full h-2 bg-surface-bright rounded-lg appearance-none cursor-pointer" />
-              </div>
-              <div>
-                <div className="flex justify-between mb-1">
-                  <span className="text-sm text-on-surface-variant">Expiry warning</span>
-                  <span className="text-sm text-on-surface">3 days</span>
-                </div>
-                <input type="range" min="1" max="30" defaultValue="3" className="w-full h-2 bg-surface-bright rounded-lg appearance-none cursor-pointer" />
+                <label htmlFor="settings-expiry-days" className="label">
+                  Expiry warning (days)
+                </label>
+                <input
+                  id="settings-expiry-days"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={90}
+                  step={1}
+                  className="input"
+                  value={expiryWarningDays}
+                  onChange={(e) => setExpiryWarningDays(e.target.value)}
+                />
+                <p className="text-sm text-on-surface-variant mt-1">
+                  Flag batches expiring within this many days.
+                </p>
               </div>
             </div>
           </div>
-        </div>
+
+          <div className="card p-4 sm:p-5 flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-medium text-on-background">Suppliers</h2>
+              <p className="text-sm text-on-surface-variant mt-0.5">
+                Manage contacts, delivery days and cutoffs.
+              </p>
+            </div>
+            <Link to="/settings/suppliers" className="btn-outline">
+              Manage
+            </Link>
+          </div>
+
+          <div className="flex justify-end">
+            <button type="submit" className="btn-primary w-full sm:w-auto" disabled={savingStore}>
+              {savingStore ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </form>
       )}
 
-      {activeTab === "team" && (
-        <div className="space-y-4">
-          <div className="card p-4">
-            <h2 className="text-sm font-medium text-on-surface-variant mb-4">
-              Team members
-            </h2>
+      {data && activeTab === "notifications" && (
+        <form onSubmit={handleSaveNotifications} className="space-y-4" noValidate>
+          {notifyMessage && (
+            <InlineMessage tone={notifyMessage.tone}>{notifyMessage.text}</InlineMessage>
+          )}
+
+          <div className="card p-4 sm:p-5 space-y-4">
+            <h2 className="text-lg font-semibold text-on-background">Notification preferences</h2>
             <div className="space-y-3">
-              <div className="flex items-center justify-between p-3 bg-surface-bright rounded-lg">
-                <div>
-                  <div className="text-sm text-on-background">Maria (Owner)</div>
-                  <div className="text-xs text-on-surface-variant">maria@bakery.example</div>
-                </div>
-                <span className="text-xs font-medium bg-primary/10 text-primary px-2 py-0.5 rounded">Owner</span>
-              </div>
+              {toggleRow(
+                "notify-low-stock",
+                "Low stock alerts",
+                "Notify when stock is at or below its buffer",
+                notifyLowStock,
+                setNotifyLowStock
+              )}
+              {toggleRow(
+                "notify-expiry",
+                "Expiry warnings",
+                "Notify before batches expire",
+                notifyExpiry,
+                setNotifyExpiry
+              )}
+              {toggleRow(
+                "notify-waste",
+                "Waste alerts",
+                "Notify when waste is logged",
+                notifyWaste,
+                setNotifyWaste
+              )}
             </div>
           </div>
-          <div className="card p-4">
-            <h2 className="text-sm font-medium text-on-surface-variant mb-4">
-              Invite staff
-            </h2>
-            <p className="text-xs text-on-surface-variant mb-3">
-              Generate an invite code for staff to join your store
-            </p>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Enter code"
-                className="input flex-1"
-                disabled
-              />
-              <button className="btn-primary text-xs px-4">Generate code</button>
-            </div>
-          </div>
-        </div>
-      )}
 
-      {activeTab === "suppliers" && (
-        <div className="space-y-4">
-          <div className="card p-4">
-            <h2 className="text-sm font-medium text-on-surface-variant mb-4">
-              Suppliers
-            </h2>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between p-3 bg-surface-bright rounded-lg">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center">
-                    <Mail size={16} className="text-on-surface-variant" />
-                  </div>
-                  <div>
-                    <div className="text-sm text-on-background">Flour & Co</div>
-                    <div className="text-xs text-on-surface-variant">orders@flourco.example</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-medium bg-surface-bright text-on-surface-variant px-2 py-0.5 rounded">Mon, Wed, Fri</span>
-                  <span className="text-xs text-on-surface-variant">Cutoff 17:00</span>
-                </div>
-              </div>
-            </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              className="btn-primary w-full sm:w-auto"
+              disabled={savingNotifications}
+            >
+              {savingNotifications ? "Saving…" : "Save preferences"}
+            </button>
           </div>
-        </div>
-      )}
-
-      {activeTab === "notifications" && (
-        <div className="space-y-4">
-          <div className="card p-4">
-            <h2 className="text-sm font-medium text-on-surface-variant mb-4">
-              Notification toggles
-            </h2>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-sm text-on-background">Low stock alerts</div>
-                  <div className="text-xs text-on-surface-variant">Notify when stock is low</div>
-                </div>
-                <input type="checkbox" className="rounded bg-surface-bright border-outline" defaultChecked />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-sm text-on-background">Expiry warnings</div>
-                  <div className="text-xs text-on-surface-variant">Notify before items expire</div>
-                </div>
-                <input type="checkbox" className="rounded bg-surface-bright border-outline" defaultChecked />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-sm text-on-background">Waste alerts</div>
-                  <div className="text-xs text-on-surface-variant">Notify on waste logged</div>
-                </div>
-                <input type="checkbox" className="rounded bg-surface-bright border-outline" defaultChecked />
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === "connections" && (
-        <div className="space-y-4">
-          <div className="card p-4">
-            <h2 className="text-sm font-medium text-on-surface-variant mb-4">
-              Connections
-            </h2>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between p-3 bg-surface-bright rounded-lg border border-outline">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center">
-                    <Smartphone size={16} className="text-orange-400" />
-                  </div>
-                  <div>
-                    <div className="text-sm text-on-background">Square</div>
-                    <div className="text-xs text-on-surface-variant">Connect POS for auto sales</div>
-                  </div>
-                </div>
-                <button className="text-xs text-primary">Connect</button>
-              </div>
-              <div className="flex items-center justify-between p-3 bg-surface-bright rounded-lg border border-outline opacity-50">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center opacity-50">
-                    <Link size={16} className="text-on-surface-variant" />
-                  </div>
-                  <div>
-                    <div className="text-sm text-on-surface-variant">Xero</div>
-                    <div className="text-xs text-on-surface-variant">Accounting integration</div>
-                  </div>
-                </div>
-                <span className="text-xs text-on-surface-variant">Coming soon</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === "account" && (
-        <div className="space-y-4">
-          <div className="card p-4">
-            <h2 className="text-sm font-medium text-on-surface-variant mb-4">
-              Account
-            </h2>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 bg-surface-bright rounded-lg border border-outline">
-                <div>
-                  <div className="text-sm text-on-background">Export your data</div>
-                  <div className="text-xs text-on-surface-variant">Download all store data as CSV</div>
-                </div>
-                <button className="text-xs text-primary">Export</button>
-              </div>
-              <div className="flex items-center justify-between p-3 bg-surface-bright rounded-lg border border-outline">
-                <div>
-                  <div className="text-sm text-on-background">Sign out</div>
-                  <div className="text-xs text-on-surface-variant">Log out of this device</div>
-                </div>
-                <button className="text-xs text-error">Sign out</button>
-              </div>
-            </div>
-          </div>
-        </div>
+        </form>
       )}
 
       {activeTab === "mode" && (
-        <div className="space-y-5">
-          {/* Current mode indicator */}
-          <div className="card p-4">
-            <div className="flex items-center justify-between">
+        <div className="space-y-4">
+          <div className="card p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-4">
               <div>
-                <h2 className="text-sm font-medium text-on-surface-variant">Current mode</h2>
-                <p className="text-lg font-semibold text-on-background mt-1 capitalize">{mode} mode</p>
+                <h2 className="text-base font-medium text-on-surface-variant">Current mode</h2>
+                <p className="text-xl font-semibold text-on-background mt-1 capitalize">
+                  {mode} mode
+                </p>
               </div>
-              <div className={`px-3 py-1 rounded-full text-xs font-medium ${
-                mode === "demo"
-                  ? "bg-surface-bright text-on-surface"
-                  : "bg-primary/10 text-primary"
-              }`}>
+              <span
+                className={`px-3 py-1 rounded-full text-sm font-medium ${
+                  mode === "demo"
+                    ? "bg-surface-bright text-on-surface"
+                    : "bg-primary/10 text-primary"
+                }`}
+              >
                 {mode === "demo" ? "Demo data" : "Live"}
-              </div>
+              </span>
             </div>
           </div>
 
-          {/* Demo mode section */}
-          <div className="card p-4">
-            <h2 className="text-sm font-medium text-on-surface-variant mb-4">Demo mode</h2>
-            <p className="text-sm text-on-surface-variant mb-4">
+          {demoMessage && (
+            <InlineMessage tone={demoMessage.tone}>{demoMessage.text}</InlineMessage>
+          )}
+
+          <div className="card p-4 sm:p-5">
+            <h2 className="text-lg font-semibold text-on-background">Demo mode</h2>
+            <p className="text-base text-on-surface-variant mt-1 mb-4">
               Instant access with pre-loaded sample data. No account needed.
             </p>
             <div className="flex flex-col sm:flex-row gap-3">
               <button
+                type="button"
                 onClick={() => setMode("demo")}
                 disabled={mode === "demo"}
-                className={`flex-1 py-2.5 rounded-lg font-medium text-sm transition-colors ${
-                  mode === "demo"
-                    ? "bg-primary text-on-primary"
-                    : "bg-surface-bright text-on-surface border border-outline hover:bg-surface-container-high"
-                }`}
+                className="btn-outline sm:flex-1"
               >
-                {mode === "demo" ? "✓ Active" : "Switch to demo"}
+                {mode === "demo" ? "Demo mode active" : "Switch to demo"}
               </button>
               <button
-                onClick={handleResetDemo}
-                className="flex-1 py-2.5 rounded-lg font-medium text-sm text-on-surface-variant bg-surface-bright border border-outline hover:bg-surface-container-high transition-colors"
+                type="button"
+                onClick={() => {
+                  setResetError(null);
+                  setConfirmReset(true);
+                }}
+                className="btn-outline sm:flex-1"
               >
-                <RotateCcw size={16} className="mr-1 inline" /> Reset demo data
+                <RotateCcw size={18} className="mr-2" /> Reset demo data
               </button>
             </div>
             <button
-              className="w-full mt-3 py-2.5 btn-outline flex items-center justify-center gap-2 text-sm"
-              onClick={handleSimulateSale}
+              type="button"
+              className="btn-outline w-full mt-3"
+              onClick={() => void handleSimulateSale()}
+              disabled={simulating}
             >
-              <Package size={16} /> Simulate a sale
+              <Package size={18} className="mr-2" />
+              {simulating ? "Simulating…" : "Simulate a sale"}
             </button>
           </div>
 
-          {/* Live mode section */}
-          <div className="card p-4">
-            <h2 className="text-sm font-medium text-on-surface-variant mb-4">
-              Live mode
-            </h2>
+          <div className="card p-4 sm:p-5">
+            <h2 className="text-lg font-semibold text-on-background">Live mode</h2>
             {isLiveConfigured ? (
               <>
-                <p className="text-sm text-on-surface-variant mb-4">
+                <p className="text-base text-on-surface-variant mt-1 mb-4">
                   Your own store with Convex backend, multi-user support, and Square integration.
                 </p>
                 <button
+                  type="button"
                   onClick={() => setMode("live")}
                   disabled={mode === "live"}
-                  className={`w-full py-2.5 rounded-lg font-medium text-sm transition-colors ${
-                    mode === "live"
-                      ? "bg-primary text-on-primary"
-                      : "bg-surface-bright text-on-surface border border-outline hover:bg-surface-container-high"
-                  }`}
+                  className="btn-outline w-full"
                 >
-                  {mode === "live" ? "✓ Active" : "Switch to live mode"}
+                  {mode === "live" ? "Live mode active" : "Switch to live mode"}
                 </button>
               </>
             ) : (
-              <div className="space-y-3">
-                <p className="text-sm text-on-surface-variant">
-                  Live mode requires a Convex project. Configure <code className="bg-surface-bright px-1.5 py-0.5 rounded text-xs">VITE_CONVEX_URL</code> in <code className="bg-surface-bright px-1.5 py-0.5 rounded text-xs">.env.local</code> to enable.
+              <div className="space-y-3 mt-1">
+                <p className="text-base text-on-surface-variant">
+                  Live mode requires a Convex project. Configure{" "}
+                  <code className="bg-surface-bright px-1.5 py-0.5 rounded text-sm">
+                    VITE_CONVEX_URL
+                  </code>{" "}
+                  in{" "}
+                  <code className="bg-surface-bright px-1.5 py-0.5 rounded text-sm">
+                    .env.local
+                  </code>{" "}
+                  to enable.
                 </p>
-                <button
-                  className="w-full py-2.5 btn-outline text-sm opacity-50 cursor-not-allowed"
-                  disabled
-                >
+                <button type="button" className="btn-outline w-full" disabled>
                   Configure Convex first
                 </button>
               </div>
             )}
           </div>
 
-          {/* Data separation notice */}
-          <div className="card p-4 border-border/50">
+          <div className="card p-4 sm:p-5">
             <div className="flex items-start gap-3">
-              <AlertCircle size={18} className="text-warning mt-0.5 flex-shrink-0" />
+              <AlertCircle size={20} className="text-warning mt-0.5 flex-shrink-0" />
               <div>
-                <h3 className="text-sm font-medium text-on-background">Data separation</h3>
-                <p className="text-xs text-on-surface-variant mt-1">
-                  Demo and Live modes use completely separate data stores. Changes in one mode never affect the other.
+                <h3 className="text-base font-medium text-on-background">Data separation</h3>
+                <p className="text-sm text-on-surface-variant mt-1">
+                  Demo and Live modes use completely separate data stores. Changes in one mode never
+                  affect the other.
                 </p>
               </div>
             </div>
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="Reset demo data?"
+        message="This restores the sample Maria's Bakery data and discards your demo changes."
+        confirmLabel="Reset demo data"
+        busy={resetting}
+        error={resetError}
+        onCancel={() => setConfirmReset(false)}
+        onConfirm={() => void handleResetDemo()}
+      />
     </div>
   );
 }

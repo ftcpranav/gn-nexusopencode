@@ -6,6 +6,14 @@ import { setStocktakeLine, applyStocktake } from "./stocktake";
 import { logWaste } from "./waste";
 import { todayIso, addDays, formatDateDisplay, parseDateDisplay, daysToExpiry } from "./date";
 import type { Batch, ReorderSuggestion, Supplier } from "./types";
+import { formatDeliveryDays } from "./supplier-days";
+import {
+  formatMoney,
+  formatMoneyInput,
+  parseMoneyInput,
+  parseNonNegativeInt,
+  formatDateBySetting,
+} from "../lib/format";
 
 describe("Pure core functions", () => {
   test("FEFO: batch1 10 units (3 days), batch2 20 units (10 days), sell 15 → batch1=0, batch2=15", () => {
@@ -247,5 +255,34 @@ describe("Pure core functions", () => {
     const s2 = result.find((r) => r.supplierId === "s2");
     expect(s1?.lines.length).toBe(2); // Bread + Butter
     expect(s2?.lines.length).toBe(1); // Milk
+  });
+
+  test("formatMoney and parseMoneyInput round-trip integer cents", () => {
+    expect(formatMoney(0)).toBe("$0.00");
+    expect(formatMoney(1234)).toBe("$12.34");
+    expect(formatMoney(-50)).toBe("-$0.50");
+    expect(formatMoneyInput(1234)).toBe("12.34");
+    expect(parseMoneyInput("12.34")).toBe(1234);
+    expect(parseMoneyInput("12.3")).toBe(1230);
+    expect(parseMoneyInput("12")).toBe(1200);
+    expect(parseMoneyInput("12.345")).toBeNull();
+    expect(parseMoneyInput("-1")).toBeNull();
+    expect(parseMoneyInput("abc")).toBeNull();
+    expect(parseNonNegativeInt("0")).toBe(0);
+    expect(parseNonNegativeInt("7")).toBe(7);
+    expect(parseNonNegativeInt("-2")).toBeNull();
+    expect(parseNonNegativeInt("1.5")).toBeNull();
+  });
+
+  test("formatDateBySetting respects the store date format", () => {
+    expect(formatDateBySetting("2026-11-28", "DD/MM/YYYY")).toBe("28/11/2026");
+    expect(formatDateBySetting("2026-11-28", "MM/DD/YYYY")).toBe("11/28/2026");
+    expect(formatDateBySetting("2026-11-28", "YYYY-MM-DD")).toBe("2026-11-28");
+    expect(formatDateBySetting("", "DD/MM/YYYY")).toBe("—");
+  });
+
+  test("formatDeliveryDays orders known days and handles empty", () => {
+    expect(formatDeliveryDays(["fri", "mon", "wed"])).toBe("Mon, Wed, Fri");
+    expect(formatDeliveryDays([])).toBe("No delivery days");
   });
 });

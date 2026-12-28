@@ -20,6 +20,9 @@ import { Orders } from "./pages/Orders";
 import { WasteLog } from "./pages/WasteLog";
 import { Reports } from "./pages/Reports";
 import { Settings } from "./pages/Settings";
+import { SuppliersList } from "./pages/SuppliersList";
+import { SupplierForm } from "./pages/SupplierForm";
+import { More } from "./pages/More";
 import { BottomNav } from "./components/BottomNav";
 import { Sidebar } from "./components/Sidebar";
 import { WelcomeScreen } from "./pages/WelcomeScreen";
@@ -85,6 +88,10 @@ function AppShell({ storeId }: { storeId: string | null }) {
             <Route path="/waste" element={<WasteLog storeId={storeId} />} />
             <Route path="/reports" element={<Reports storeId={storeId} />} />
             <Route path="/settings" element={<Settings storeId={storeId} />} />
+            <Route path="/settings/suppliers" element={<SuppliersList />} />
+            <Route path="/settings/suppliers/new" element={<SupplierForm />} />
+            <Route path="/settings/suppliers/:id" element={<SupplierForm />} />
+            <Route path="/more" element={<More />} />
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </main>
