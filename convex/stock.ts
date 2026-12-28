@@ -116,6 +116,23 @@ export const receiveDelivery = mutation({
     if ((order as any).storeId !== args.storeId) {
       throw new Error("Order does not belong to this store");
     }
+    if ((order as any).status !== "sent") {
+      throw new Error("Order is not sent");
+    }
+    if (args.lines.length === 0) {
+      throw new Error("No delivery lines provided");
+    }
+
+    const orderLines = await ctx.db
+      .query("orderLines")
+      .withIndex("by_order", (q) => q.eq("orderId", args.orderId))
+      .collect();
+    const providedLineIds = new Set(args.lines.map((l) => l.orderLineId as string));
+    for (const orderLine of orderLines) {
+      if (!providedLineIds.has(orderLine._id as string)) {
+        throw new Error("All order lines must be included when receiving a delivery");
+      }
+    }
 
     const shortages: { productId: any; shortBy: number }[] = [];
 
@@ -124,6 +141,15 @@ export const receiveDelivery = mutation({
       if (!orderLine) throw new Error("Order line not found");
       if ((orderLine as any).orderId !== args.orderId) {
         throw new Error("Order line does not belong to this order");
+      }
+      if ((orderLine as any).productId !== line.productId) {
+        throw new Error("Product does not match order line");
+      }
+      if (!Number.isFinite(line.receivedQty) || line.receivedQty < 0) {
+        throw new Error("Received quantity cannot be negative");
+      }
+      if (!line.expiryDate) {
+        throw new Error("Expiry date is required");
       }
 
       const orderedQty = (orderLine as any).qty as number;
@@ -153,12 +179,9 @@ export const receiveDelivery = mutation({
       });
     }
 
-    // Update order status
-    const allReceived = shortages.length === 0;
-    const newStatus = allReceived ? "received" : "received"; // partially received is still "received" status
+    // Mark the order received (shortages are recorded on the lines)
     await ctx.db.patch(args.orderId, {
-      status: newStatus as any,
-      expectedDate: new Date().toISOString().split("T")[0],
+      status: "received",
     });
 
     return { orderId: args.orderId, shortages };
@@ -241,7 +264,15 @@ export const setStocktakeLine = mutation({
     // Verify stocktake belongs to store and check membership
     const stocktake = await ctx.db.get(args.stocktakeId);
     if (!stocktake) throw new Error("Stocktake not found");
+    if ((stocktake as any).status !== "open") {
+      throw new Error("Stocktake already confirmed");
+    }
     await requireStoreMember(ctx, (stocktake as any).storeId);
+
+    const product = await ctx.db.get(args.productId);
+    if (!product || (product as any).storeId !== (stocktake as any).storeId) {
+      throw new Error("Product not found");
+    }
 
     // Get current system qty for this product
     const batches = await ctx.db
@@ -275,6 +306,40 @@ export const setStocktakeLine = mutation({
       });
     }
     return null;
+  },
+});
+
+export const listStocktakeLines = query({
+  args: {
+    stocktakeId: v.id("stocktakes"),
+  },
+  returns: v.array(
+    v.object({
+      id: v.id("stocktakeLines"),
+      stocktakeId: v.id("stocktakes"),
+      productId: v.id("products"),
+      countedQty: v.number(),
+      systemQty: v.number(),
+      difference: v.number(),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const stocktake = await ctx.db.get(args.stocktakeId);
+    if (!stocktake) throw new Error("Stocktake not found");
+    await requireStoreMember(ctx, (stocktake as any).storeId);
+
+    const lines = await ctx.db
+      .query("stocktakeLines")
+      .withIndex("by_stocktake", (q) => q.eq("stocktakeId", args.stocktakeId))
+      .collect();
+    return lines.map((line: any) => ({
+      id: line._id,
+      stocktakeId: args.stocktakeId,
+      productId: line.productId,
+      countedQty: line.countedQty,
+      systemQty: line.systemQty,
+      difference: line.difference,
+    }));
   },
 });
 

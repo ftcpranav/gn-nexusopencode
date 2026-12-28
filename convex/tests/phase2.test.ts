@@ -318,6 +318,11 @@ describe("Phase 2: Core logic", () => {
       { storeId: storeAId, orderId, productId, qty: 10, unitCost: 2.0 }
     );
 
+    await t.withIdentity({ subject: "owner-1", tokenIdentifier: "owner-1" }).mutation(
+      api.orders.approveAndSendOrder,
+      { storeId: storeAId, orderId }
+    );
+
     const result = await t.withIdentity({ subject: "owner-1", tokenIdentifier: "owner-1" }).mutation(
       api.stock.receiveDelivery,
       {

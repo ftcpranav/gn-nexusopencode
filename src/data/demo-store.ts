@@ -11,10 +11,13 @@ import type {
   Order,
   OrderLine,
   Product,
+  ReceiveDeliveryInputLine,
+  ReceiveResult,
   ReorderSuggestion,
   Sale,
   Settings,
   Stocktake,
+  StocktakeLine,
   Supplier,
   WasteLog,
   StoreEvent,
@@ -26,6 +29,7 @@ import {
   applyStocktake,
   createStocktake,
 } from "../core/stocktake";
+import { receiveDelivery as coreReceiveDelivery } from "../core/receiving";
 import {
   getReorderSuggestionsPure,
 } from "../core/forecast";
@@ -33,6 +37,10 @@ import { nextOrderNumber } from "../core/orders";
 import { todayIso, addDays } from "../core/date";
 
 const STORAGE_KEY = "gn-nexus-demo-store";
+
+function uid(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 // ---------- Seed data ----------
 
@@ -161,6 +169,7 @@ export class DemoStore implements DataStore {
   private stocktakes: Stocktake[] = [];
   private stocktakeLines: { [stocktakeId: string]: { [productId: string]: any } } = {};
   private settings: Settings | null = null;
+  private storeName = "Maria's Bakery";
   private subscribers: Array<(event: StoreEvent) => void> = [];
 
   constructor() {
@@ -172,6 +181,7 @@ export class DemoStore implements DataStore {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const data = JSON.parse(raw);
+        this.storeName = data.storeName ?? "Maria's Bakery";
         this.products = data.products ?? seedProducts();
         this.batches = data.batches ?? seedBatches();
         this.suppliers = data.suppliers ?? seedSuppliers();
@@ -190,6 +200,7 @@ export class DemoStore implements DataStore {
   }
 
   private seed(): void {
+    this.storeName = "Maria's Bakery";
     this.products = seedProducts();
     this.suppliers = seedSuppliers();
     this.batches = seedBatches();
@@ -205,6 +216,7 @@ export class DemoStore implements DataStore {
   private save(): void {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        storeName: this.storeName,
         products: this.products,
         batches: this.batches,
         suppliers: this.suppliers,
@@ -225,6 +237,18 @@ export class DemoStore implements DataStore {
     this.save();
   }
 
+  // ---------- Store ----------
+  async getStoreName(): Promise<string> {
+    return this.storeName;
+  }
+
+  async updateStoreName(name: string): Promise<void> {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error("Store name is required");
+    this.storeName = trimmed;
+    this.emit({ type: "store" });
+  }
+
   // ---------- Products ----------
   async getProducts(): Promise<Product[]> {
     return [...this.products];
@@ -235,7 +259,7 @@ export class DemoStore implements DataStore {
   }
 
   async createProduct(product: Omit<Product, "id">): Promise<string> {
-    const id = `p-${Date.now()}`;
+    const id = uid("p");
     this.products.push({ ...product, id });
     this.emit({ type: "products" });
     return id;
@@ -262,7 +286,7 @@ export class DemoStore implements DataStore {
   }
 
   async createBatch(batch: Omit<Batch, "id">): Promise<string> {
-    const id = `b-${Date.now()}`;
+    const id = uid("b");
     this.batches.push({ ...batch, id });
     this.emit({ type: "batches", productId: batch.productId });
     return id;
@@ -281,7 +305,7 @@ export class DemoStore implements DataStore {
   }
 
   async createSupplier(supplier: Omit<Supplier, "id">): Promise<string> {
-    const id = `s-${Date.now()}`;
+    const id = uid("s");
     this.suppliers.push({ ...supplier, id });
     this.emit({ type: "suppliers" });
     return id;
@@ -311,7 +335,7 @@ export class DemoStore implements DataStore {
 
     const number = nextOrderNumber(this.orders);
     const order: Order = {
-      id: `order-${Date.now()}`,
+      id: uid("order"),
       number,
       supplierId,
       status: "draft",
@@ -330,7 +354,7 @@ export class DemoStore implements DataStore {
     if (order.status !== "draft") throw new Error("Order is not a draft");
 
     const line: OrderLine = {
-      id: `ol-${Date.now()}`,
+      id: uid("ol"),
       orderId,
       productId,
       qty,
@@ -362,6 +386,20 @@ export class DemoStore implements DataStore {
     this.emit({ type: "orderLines", orderId: updated.orderId });
   }
 
+  async removeOrderLine(orderLineId: string): Promise<void> {
+    const idx = this.orderLines.findIndex((l) => l.id === orderLineId);
+    if (idx === -1) throw new Error("Order line not found");
+    const line = this.orderLines[idx];
+    const order = this.orders.find((o) => o.id === line.orderId);
+    if (!order) throw new Error("Order not found");
+    if (order.status !== "draft") throw new Error("Order is not a draft");
+
+    this.orderLines.splice(idx, 1);
+    order.total = Math.max(0, order.total - line.qty * line.unitCost);
+    this.emit({ type: "orderLines", orderId: order.id });
+    this.emit({ type: "orders" });
+  }
+
   async sendOrder(orderId: string): Promise<void> {
     const order = this.orders.find((o) => o.id === orderId);
     if (!order) throw new Error("Order not found");
@@ -372,6 +410,44 @@ export class DemoStore implements DataStore {
     order.status = "sent";
     order.expectedDate = addDays(todayIso(), leadTimeDays);
     this.emit({ type: "orders" });
+  }
+
+  async receiveDelivery(
+    orderId: string,
+    lines: ReceiveDeliveryInputLine[]
+  ): Promise<ReceiveResult> {
+    const order = this.orders.find((o) => o.id === orderId);
+    if (!order) throw new Error("Order not found");
+    if (order.status !== "sent") throw new Error("Order is not sent");
+    if (lines.length === 0) throw new Error("No delivery lines provided");
+
+    const orderLines = this.orderLines.filter((l) => l.orderId === orderId);
+    const providedLineIds = new Set(lines.map((l) => l.orderLineId));
+    for (const line of orderLines) {
+      if (!providedLineIds.has(line.id)) {
+        throw new Error("All order lines must be included when receiving a delivery");
+      }
+    }
+
+    const products = new Map(this.products.map((p) => [p.id, p]));
+    const { updatedOrderLines, newBatches, shortages } = coreReceiveDelivery(
+      orderLines,
+      products,
+      lines
+    );
+
+    for (const batch of newBatches) {
+      this.batches.push({ ...batch, id: uid("b") });
+    }
+    for (const updated of updatedOrderLines) {
+      const idx = this.orderLines.findIndex((l) => l.id === updated.id);
+      if (idx !== -1) this.orderLines[idx] = updated;
+    }
+    order.status = "received";
+    this.emit({ type: "orders" });
+    this.emit({ type: "orderLines", orderId });
+    this.emit({ type: "batches", productId: "" });
+    return { orderId, shortages };
   }
 
   // ---------- Order lines ----------
@@ -410,7 +486,7 @@ export class DemoStore implements DataStore {
     }
 
     const sale: Sale = {
-      id: `sale-${Date.now()}`,
+      id: uid("sale"),
       productId,
       qty: result.totalDeducted,
       price,
@@ -441,7 +517,7 @@ export class DemoStore implements DataStore {
     }
 
     const waste: WasteLog = {
-      id: `w-${Date.now()}`,
+      id: uid("w"),
       productId,
       batchId,
       qty,
@@ -462,10 +538,16 @@ export class DemoStore implements DataStore {
 
   async openStocktake(): Promise<string> {
     const stocktake = createStocktake();
-    const id = `stocktake-${Date.now()}`;
+    const id = uid("stocktake");
     this.stocktakes.push({ ...stocktake, id });
     this.emit({ type: "stocktakes" });
     return id;
+  }
+
+  async getStocktakeLines(stocktakeId: string): Promise<StocktakeLine[]> {
+    const stocktake = this.stocktakes.find((s) => s.id === stocktakeId);
+    if (!stocktake) throw new Error("Stocktake not found");
+    return Object.values(this.stocktakeLines[stocktakeId] ?? {});
   }
 
   async setStocktakeLine(stocktakeId: string, productId: string, countedQty: number): Promise<void> {
@@ -478,7 +560,10 @@ export class DemoStore implements DataStore {
 
     const line = coreSetStocktakeLine(stocktakeId, productId, countedQty, systemQty);
     if (!this.stocktakeLines[stocktakeId]) this.stocktakeLines[stocktakeId] = {};
-    this.stocktakeLines[stocktakeId][productId] = line;
+    this.stocktakeLines[stocktakeId][productId] = {
+      ...line,
+      id: `stl-${stocktakeId}-${productId}`,
+    };
     this.emit({ type: "stocktakes" });
   }
 

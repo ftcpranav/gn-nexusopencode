@@ -371,6 +371,37 @@ export const addOrderLine = mutation({
 });
 
 /**
+ * removeOrderLine: Delete a line from a draft order and keep the total in sync.
+ */
+export const removeOrderLine = mutation({
+  args: {
+    storeId: v.id("stores"),
+    orderLineId: v.id("orderLines"),
+  },
+  returns: v.id("orders"),
+  handler: async (ctx, args) => {
+    await requireStoreMember(ctx, args.storeId);
+
+    const line = await ctx.db.get(args.orderLineId);
+    if (!line) throw new Error("Order line not found");
+    const order = await ctx.db.get((line as any).orderId);
+    if (!order || (order as any).storeId !== args.storeId) {
+      throw new Error("Order not found");
+    }
+    if ((order as any).status !== "draft") {
+      throw new Error("Order is not a draft");
+    }
+
+    const lineTotal = ((line as any).qty as number) * ((line as any).unitCost as number);
+    await ctx.db.delete(args.orderLineId);
+    await ctx.db.patch((order as any)._id, {
+      total: Math.max(0, (((order as any).total as number) || 0) - lineTotal),
+    });
+    return (order as any)._id;
+  },
+});
+
+/**
  * approveAndSendOrder: Mark a draft order as sent.
  */
 export const approveAndSendOrder = mutation({

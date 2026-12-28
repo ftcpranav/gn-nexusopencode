@@ -196,3 +196,130 @@ describe("DemoStore shared behaviour", () => {
 
   runSharedBehaviourTests(() => new DemoStore());
 });
+
+describe("DemoStore Step 6 data parity", () => {
+  beforeEach(() => {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem("gn-nexus-demo-store");
+    }
+  });
+
+  test("store name can be read and updated", async () => {
+    const store = new DemoStore();
+    expect(await store.getStoreName()).toBe("Maria's Bakery");
+    await store.updateStoreName("  Corner Cafe  ");
+    expect(await store.getStoreName()).toBe("Corner Cafe");
+    await expect(store.updateStoreName("   ")).rejects.toThrow(/required/i);
+  });
+
+  test("removeOrderLine removes a draft line and updates total", async () => {
+    const store = new DemoStore();
+    const order = await store.getOrder("order-1");
+    expect(order?.total).toBe(4420);
+
+    await store.removeOrderLine("ol1");
+    const lines = await store.getOrderLines("order-1");
+    expect(lines.map((l) => l.id)).toEqual(["ol2"]);
+    expect((await store.getOrder("order-1"))?.total).toBe(1920);
+
+    await store.sendOrder("order-1");
+    await expect(store.removeOrderLine("ol2")).rejects.toThrow(/draft/i);
+  });
+
+  test("receiveDelivery stocks received units and reports shortages", async () => {
+    const store = new DemoStore();
+    const orderId = await store.createDraftOrder("s1");
+    const line1 = await store.addOrderLine(orderId, "p1", 10, 250);
+    const line2 = await store.addOrderLine(orderId, "p3", 24, 80);
+
+    const payload = [
+      {
+        orderLineId: line1,
+        productId: "p1",
+        receivedQty: 10,
+        expiryDate: "2030-01-01",
+        costPerUnit: 250,
+      },
+      {
+        orderLineId: line2,
+        productId: "p3",
+        receivedQty: 20,
+        expiryDate: "2030-01-02",
+        costPerUnit: 80,
+      },
+    ];
+
+    await expect(store.receiveDelivery(orderId, payload)).rejects.toThrow(/not sent/i);
+
+    await store.sendOrder(orderId);
+    const before = await store.getBatches("p3");
+    const beforeQty = before.reduce((sum, b) => sum + b.quantity, 0);
+
+    const result = await store.receiveDelivery(orderId, payload);
+    expect(result.shortages).toEqual([{ productId: "p3", shortBy: 4 }]);
+
+    const p1Batches = await store.getBatches("p1");
+    const received = p1Batches.find(
+      (b) => b.expiryDate === "2030-01-01" && b.source === "delivery"
+    );
+    expect(received?.quantity).toBe(10);
+
+    const afterQty = (await store.getBatches("p3")).reduce(
+      (sum, b) => sum + b.quantity,
+      0
+    );
+    expect(afterQty).toBe(beforeQty + 20);
+
+    const lines = await store.getOrderLines(orderId);
+    expect(lines.find((l) => l.id === line2)?.receivedQty).toBe(20);
+    expect((await store.getOrder(orderId))?.status).toBe("received");
+
+    await expect(store.receiveDelivery(orderId, payload)).rejects.toThrow(/not sent/i);
+  });
+
+  test("receiveDelivery requires every order line", async () => {
+    const store = new DemoStore();
+    const orderId = await store.createDraftOrder("s1");
+    const line1 = await store.addOrderLine(orderId, "p1", 10, 250);
+    await store.addOrderLine(orderId, "p3", 24, 80);
+    await store.sendOrder(orderId);
+
+    await expect(
+      store.receiveDelivery(orderId, [
+        {
+          orderLineId: line1,
+          productId: "p1",
+          receivedQty: 10,
+          expiryDate: "2030-01-01",
+          costPerUnit: 250,
+        },
+      ])
+    ).rejects.toThrow(/all order lines/i);
+  });
+
+  test("stocktake lines can be read back and locked after confirmation", async () => {
+    const store = new DemoStore();
+    const stocktakeId = await store.openStocktake();
+    const productId = "p1";
+    const before = (await store.getBatches(productId)).reduce(
+      (sum, b) => sum + b.quantity,
+      0
+    );
+    await store.setStocktakeLine(stocktakeId, productId, before + 2);
+
+    const lines = await store.getStocktakeLines(stocktakeId);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({
+      stocktakeId,
+      productId,
+      countedQty: before + 2,
+      systemQty: before,
+      difference: 2,
+    });
+
+    await store.confirmStocktake(stocktakeId);
+    await expect(
+      store.setStocktakeLine(stocktakeId, productId, before)
+    ).rejects.toThrow(/confirmed/i);
+  });
+});

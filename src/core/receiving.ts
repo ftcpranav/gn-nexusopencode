@@ -44,6 +44,12 @@ export function receiveDelivery(
         `Order line product mismatch: expected ${orderLine.productId}, got ${line.productId}`
       );
     }
+    if (!Number.isFinite(line.receivedQty) || line.receivedQty < 0) {
+      throw new BusinessError("INVALID_QUANTITY", "Received quantity cannot be negative");
+    }
+    if (!line.expiryDate) {
+      throw new BusinessError("INVALID_QUANTITY", "Expiry date is required");
+    }
 
     const orderedQty = orderLine.qty;
     const receivedQty = line.receivedQty;

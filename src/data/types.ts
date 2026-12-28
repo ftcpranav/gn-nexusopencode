@@ -10,10 +10,12 @@ import type {
   Order,
   OrderLine,
   Product,
+  ReceiveResult,
   ReorderSuggestion,
   Sale,
   Settings,
   Stocktake,
+  StocktakeLine,
   Supplier,
   WasteLog,
 } from "../core/types";
@@ -24,6 +26,7 @@ export type {
   Order,
   OrderLine,
   Product,
+  ReceiveResult,
   ReorderSuggestion,
   Sale,
   Settings,
@@ -32,6 +35,15 @@ export type {
   Supplier,
   WasteLog,
 } from "../core/types";
+
+/** One received line when checking in a delivery. */
+export interface ReceiveDeliveryInputLine {
+  orderLineId: string;
+  productId: string;
+  receivedQty: number;
+  expiryDate: string; // ISO date (YYYY-MM-DD)
+  costPerUnit: number; // cents
+}
 
 /** A change notification: which entity type changed. */
 export type StoreEvent =
@@ -44,9 +56,14 @@ export type StoreEvent =
   | { type: "waste" }
   | { type: "stocktakes" }
   | { type: "settings" }
+  | { type: "store" }
   | { type: "reset" };
 
 export interface DataStore {
+  // ---------- Store ----------
+  getStoreName(): Promise<string>;
+  updateStoreName(name: string): Promise<void>;
+
   // ---------- Products ----------
   getProducts(): Promise<Product[]>;
   getProduct(id: string): Promise<Product | null>;
@@ -70,7 +87,10 @@ export interface DataStore {
   createDraftOrder(supplierId: string): Promise<string>;
   addOrderLine(orderId: string, productId: string, qty: number, unitCost: number): Promise<string>;
   updateOrderLine(orderLineId: string, patch: Partial<OrderLine>): Promise<void>;
+  removeOrderLine(orderLineId: string): Promise<void>;
   sendOrder(orderId: string): Promise<void>;
+  /** Receive all lines of a sent order, creating batches and recording shortages. */
+  receiveDelivery(orderId: string, lines: ReceiveDeliveryInputLine[]): Promise<ReceiveResult>;
 
   // ---------- Order lines ----------
   getOrderLines(orderId: string): Promise<OrderLine[]>;
@@ -86,6 +106,7 @@ export interface DataStore {
   // ---------- Stocktakes ----------
   getStocktakes(): Promise<Stocktake[]>;
   openStocktake(): Promise<string>;
+  getStocktakeLines(stocktakeId: string): Promise<StocktakeLine[]>;
   setStocktakeLine(stocktakeId: string, productId: string, countedQty: number): Promise<void>;
   confirmStocktake(stocktakeId: string): Promise<void>;
 

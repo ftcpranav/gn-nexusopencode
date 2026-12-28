@@ -1,6 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { getCurrentUserId } from "./helpers";
+import { getCurrentUserId, requireStoreMember } from "./helpers";
 import { seedDefaultSettings, seedStoreSampleData } from "./seed";
 
 export const create = mutation({
@@ -38,6 +38,45 @@ export const create = mutation({
     }
 
     return storeId;
+  },
+});
+
+/**
+ * Query: get a store's basic info (members only).
+ */
+export const getStore = query({
+  args: {
+    storeId: v.id("stores"),
+  },
+  returns: v.object({
+    id: v.id("stores"),
+    name: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    await requireStoreMember(ctx, args.storeId);
+    const store = await ctx.db.get(args.storeId);
+    if (!store) throw new Error("Store not found");
+    return { id: store._id, name: store.name };
+  },
+});
+
+/**
+ * Mutation: rename a store (members only).
+ */
+export const update = mutation({
+  args: {
+    storeId: v.id("stores"),
+    name: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireStoreMember(ctx, args.storeId);
+    const name = args.name.trim();
+    if (!name) throw new Error("Store name is required");
+    const store = await ctx.db.get(args.storeId);
+    if (!store) throw new Error("Store not found");
+    await ctx.db.patch(args.storeId, { name });
+    return null;
   },
 });
 
