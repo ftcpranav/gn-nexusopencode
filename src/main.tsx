@@ -5,6 +5,7 @@ import ReactDOM from "react-dom/client";
 import { convex } from "./convex/client";
 import { DataProvider } from "./contexts/DataProvider";
 import { App } from "./App";
+import "./index.css";
 
 const appTree = (
   <DataProvider>
