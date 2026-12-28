@@ -16,6 +16,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Stock } from "./pages/Stock";
 import { ProductForm } from "./pages/ProductForm";
 import { ProductDetail } from "./pages/ProductDetail";
+import { Stocktake } from "./pages/Stocktake";
 import { Orders } from "./pages/Orders";
 import { OrderDetail } from "./pages/OrderDetail";
 import { ReceiveDelivery } from "./pages/ReceiveDelivery";
@@ -84,6 +85,7 @@ function AppShell({ storeId }: { storeId: string | null }) {
             <Route path="/dashboard" element={<Dashboard storeId={storeId} />} />
             <Route path="/stock" element={<Stock storeId={storeId} />} />
             <Route path="/stock/new" element={<ProductForm />} />
+            <Route path="/stock/stocktake" element={<Stocktake />} />
             <Route path="/stock/:id" element={<ProductDetail />} />
             <Route path="/stock/:id/edit" element={<ProductForm />} />
             <Route path="/orders" element={<Orders storeId={storeId} />} />

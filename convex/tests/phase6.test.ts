@@ -261,6 +261,7 @@ describe("Step 6A: live data layer parity", () => {
     });
 
     const stocktakeId = await store.openStocktake();
+    await expect(store.setStocktakeLine(stocktakeId, productId, -1)).rejects.toThrow(/negative/i);
     await store.setStocktakeLine(stocktakeId, productId, 7);
     const lines = await store.getStocktakeLines(stocktakeId);
     expect(lines).toHaveLength(1);

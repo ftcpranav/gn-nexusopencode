@@ -268,6 +268,9 @@ export const setStocktakeLine = mutation({
       throw new Error("Stocktake already confirmed");
     }
     await requireStoreMember(ctx, (stocktake as any).storeId);
+    if (!Number.isFinite(args.countedQty) || args.countedQty < 0) {
+      throw new Error("Counted quantity cannot be negative");
+    }
 
     const product = await ctx.db.get(args.productId);
     if (!product || (product as any).storeId !== (stocktake as any).storeId) {
