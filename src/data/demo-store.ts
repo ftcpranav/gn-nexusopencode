@@ -119,6 +119,7 @@ function seedSettings(): Settings {
     notifyLowStock: true,
     notifyExpiry: true,
     notifyWaste: true,
+    weeklyBudget: 180000,
   };
 }
 
@@ -131,22 +132,102 @@ function seedStocktake(): Stocktake {
   };
 }
 
-function seedOrder(): Order {
-  return {
-    id: "order-1",
-    number: "#4082",
-    supplierId: "s1",
-    status: "draft",
-    expectedDate: null,
-    total: 4420,
-    createdAt: Date.now(),
-  };
+function seedOrders(): Order[] {
+  const now = Date.now();
+  const day = 86400000;
+  return [
+    {
+      id: "order-1",
+      number: "#4082",
+      supplierId: "s1",
+      status: "draft",
+      expectedDate: null,
+      total: 4420,
+      createdAt: now,
+    },
+    {
+      id: "order-2",
+      number: "#4083",
+      supplierId: "s2",
+      status: "draft",
+      expectedDate: null,
+      total: 12720,
+      createdAt: now - 60 * 60 * 1000,
+    },
+    {
+      id: "order-3",
+      number: "#4084",
+      supplierId: "s2",
+      status: "sent",
+      expectedDate: addDays(todayIso(), 2),
+      total: 8600,
+      createdAt: now - day,
+    },
+    {
+      id: "order-4",
+      number: "#4081",
+      supplierId: "s1",
+      status: "received",
+      expectedDate: addDays(todayIso(), -2),
+      total: 44000,
+      createdAt: now - 2 * day,
+    },
+    {
+      id: "order-5",
+      number: "#4080",
+      supplierId: "s3",
+      status: "received",
+      expectedDate: addDays(todayIso(), -4),
+      total: 34500,
+      createdAt: now - 4 * day,
+    },
+    {
+      id: "order-6",
+      number: "#4079",
+      supplierId: "s2",
+      status: "received",
+      expectedDate: addDays(todayIso(), -6),
+      total: 45500,
+      createdAt: now - 6 * day,
+    },
+  ];
 }
 
 function seedOrderLines(): OrderLine[] {
+  const received = (orderId: string, lines: Array<[string, string, number, number]>): OrderLine[] =>
+    lines.map(([id, productId, qty, unitCost]) => ({
+      id,
+      orderId,
+      productId,
+      qty,
+      unitCost,
+      receivedQty: qty,
+    }));
   return [
     { id: "ol1", orderId: "order-1", productId: "p1", qty: 10, unitCost: 250, receivedQty: 0 },
     { id: "ol2", orderId: "order-1", productId: "p3", qty: 24, unitCost: 80, receivedQty: 0 },
+    { id: "ol3", orderId: "order-2", productId: "p6", qty: 24, unitCost: 180, receivedQty: 0 },
+    { id: "ol4", orderId: "order-2", productId: "p7", qty: 12, unitCost: 300, receivedQty: 0 },
+    { id: "ol5", orderId: "order-2", productId: "p8", qty: 12, unitCost: 400, receivedQty: 0 },
+    { id: "ol6", orderId: "order-3", productId: "p6", qty: 20, unitCost: 180, receivedQty: 0 },
+    { id: "ol7", orderId: "order-3", productId: "p7", qty: 10, unitCost: 300, receivedQty: 0 },
+    { id: "ol8", orderId: "order-3", productId: "p8", qty: 5, unitCost: 400, receivedQty: 0 },
+    ...received("order-4", [
+      ["ol9", "p1", 101, 250],
+      ["ol10", "p2", 80, 150],
+      ["ol11", "p13", 45, 150],
+    ]),
+    ...received("order-5", [
+      ["ol12", "p9", 40, 200],
+      ["ol13", "p10", 50, 150],
+      ["ol14", "p11", 30, 300],
+      ["ol15", "p12", 25, 400],
+    ]),
+    ...received("order-6", [
+      ["ol16", "p6", 100, 180],
+      ["ol17", "p7", 49, 300],
+      ["ol18", "p8", 32, 400],
+    ]),
   ];
 }
 
@@ -185,7 +266,7 @@ export class DemoStore implements DataStore {
         this.products = data.products ?? seedProducts();
         this.batches = data.batches ?? seedBatches();
         this.suppliers = data.suppliers ?? seedSuppliers();
-        this.orders = data.orders ?? [seedOrder()];
+        this.orders = data.orders ?? seedOrders();
         this.orderLines = data.orderLines ?? seedOrderLines();
         this.sales = data.sales ?? seedSales();
         this.wasteLogs = data.wasteLogs ?? seedWasteLogs();
@@ -206,7 +287,7 @@ export class DemoStore implements DataStore {
     this.batches = seedBatches();
     this.sales = seedSales();
     this.wasteLogs = seedWasteLogs();
-    this.orders = [seedOrder()];
+    this.orders = seedOrders();
     this.orderLines = seedOrderLines();
     this.stocktakes = [seedStocktake()];
     this.settings = seedSettings();

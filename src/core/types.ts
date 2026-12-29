@@ -109,6 +109,8 @@ export interface Settings {
   notifyLowStock: boolean;
   notifyExpiry: boolean;
   notifyWaste: boolean;
+  /** Optional weekly purchasing budget, in cents. */
+  weeklyBudget?: Money;
 }
 
 /** Result of a FEFO deduction. */

@@ -28,6 +28,8 @@ import { SupplierForm } from "./pages/SupplierForm";
 import { More } from "./pages/More";
 import { BottomNav } from "./components/BottomNav";
 import { Sidebar } from "./components/Sidebar";
+import { TopBar } from "./components/TopBar";
+import { ComingSoonProvider } from "./components/ComingSoon";
 import { WelcomeScreen } from "./pages/WelcomeScreen";
 import { useStore } from "./contexts/DataProvider";
 import { isConvexConfigured } from "./convex/client";
@@ -36,76 +38,79 @@ const MODE_KEY = "gn-nexus-mode";
 
 function AppShell({ storeId }: { storeId: string | null }) {
   const location = useLocation();
-  const isMobile = window.innerWidth < 768;
   const { mode } = useStore();
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  const isStitchScreen = location.pathname === "/orders";
 
   return (
-    <div className="min-h-screen bg-surface text-on-background flex flex-col">
-      {/* Desktop sidebar */}
-      {!isMobile && <Sidebar storeId={storeId} />}
+    <ComingSoonProvider>
+      <div className="flex min-h-screen flex-col bg-background font-body-md text-body-md text-on-surface">
+        {/* Desktop sidebar */}
+        {!isMobile && <Sidebar storeId={storeId} />}
 
-      {/* Main content area */}
-      <div className={isMobile ? "flex-1" : "flex-1 pl-64"}>
-        {!isMobile && (
-          <div className="h-16 bg-surface border-b border-outline px-6 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <h1 className="text-lg font-semibold">GN Nexus</h1>
-              {mode === "demo" && (
-                <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-warning/20 text-warning">
-                  Demo data
+        {/* Main content area */}
+        <div className={isMobile ? "flex-1 pb-20" : "min-w-0 flex-1 pl-64"}>
+          {!isMobile && <TopBar />}
+
+          {/* Mobile compact header */}
+          {isMobile && (
+            <header className="flex h-14 items-center gap-3 bg-surface-container-low px-4">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-container">
+                <span className="material-symbols-outlined text-[20px] text-on-primary-container">
+                  bakery_dining
                 </span>
-              )}
-            </div>
-            <div className="flex items-center gap-4">
-              <button className="btn-ghost">
-                <span className="sr-only">Notifications</span>
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                </svg>
-              </button>
-              <button className="btn-ghost">
-                <span className="sr-only">User menu</span>
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 3" />
-                </svg>
-              </button>
-            </div>
-          </div>
-        )}
+              </div>
+              <div className="leading-tight">
+                <div className="font-label-lg text-label-lg text-on-surface">GN Nexus</div>
+                <div className="font-label-sm text-label-sm text-on-surface-variant">
+                  {mode === "demo" ? "Demo · saved on this device" : "Live"}
+                </div>
+              </div>
+            </header>
+          )}
 
-        {/* Mobile demo banner */}
-        {isMobile && mode === "demo" && (
-          <div className="bg-warning/15 border-b border-warning/30 px-4 py-1.5 text-center text-xs font-medium text-warning">
-            Demo data — saved on this device
-          </div>
-        )}
+          <main
+            className={
+              isMobile
+                ? "flex-1 overflow-y-auto"
+                : isStitchScreen
+                  ? "min-h-screen flex-1 overflow-y-auto bg-background pt-16"
+                  : "min-h-screen flex-1 overflow-y-auto bg-background p-6 pt-22"
+            }
+          >
+            <Routes>
+              <Route path="/dashboard" element={<Dashboard storeId={storeId} />} />
+              <Route path="/stock" element={<Stock storeId={storeId} />} />
+              <Route path="/stock/new" element={<ProductForm />} />
+              <Route path="/stock/stocktake" element={<Stocktake />} />
+              <Route path="/stock/:id" element={<ProductDetail />} />
+              <Route path="/stock/:id/edit" element={<ProductForm />} />
+              <Route path="/orders" element={<Orders storeId={storeId} />} />
+              <Route path="/orders/:id" element={<OrderDetail />} />
+              <Route path="/orders/:id/receive" element={<ReceiveDelivery />} />
+              <Route path="/waste" element={<WasteLog storeId={storeId} />} />
+              <Route path="/reports" element={<Reports storeId={storeId} />} />
+              <Route path="/settings" element={<Settings storeId={storeId} />} />
+              <Route path="/settings/suppliers" element={<SuppliersList />} />
+              <Route path="/settings/suppliers/new" element={<SupplierForm />} />
+              <Route path="/settings/suppliers/:id" element={<SupplierForm />} />
+              <Route path="/more" element={<More />} />
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
+          </main>
 
-        <main className="flex-1 overflow-y-auto p-4 md:p-6">
-          <Routes>
-            <Route path="/dashboard" element={<Dashboard storeId={storeId} />} />
-            <Route path="/stock" element={<Stock storeId={storeId} />} />
-            <Route path="/stock/new" element={<ProductForm />} />
-            <Route path="/stock/stocktake" element={<Stocktake />} />
-            <Route path="/stock/:id" element={<ProductDetail />} />
-            <Route path="/stock/:id/edit" element={<ProductForm />} />
-            <Route path="/orders" element={<Orders storeId={storeId} />} />
-            <Route path="/orders/:id" element={<OrderDetail />} />
-            <Route path="/orders/:id/receive" element={<ReceiveDelivery />} />
-            <Route path="/waste" element={<WasteLog storeId={storeId} />} />
-            <Route path="/reports" element={<Reports storeId={storeId} />} />
-            <Route path="/settings" element={<Settings storeId={storeId} />} />
-            <Route path="/settings/suppliers" element={<SuppliersList />} />
-            <Route path="/settings/suppliers/new" element={<SupplierForm />} />
-            <Route path="/settings/suppliers/:id" element={<SupplierForm />} />
-            <Route path="/more" element={<More />} />
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
-        </main>
-
-        {/* Mobile bottom nav */}
-        {isMobile && <BottomNav currentPath={location.pathname} />}
+          {/* Mobile bottom nav */}
+          {isMobile && <BottomNav currentPath={location.pathname} />}
+        </div>
       </div>
-    </div>
+    </ComingSoonProvider>
   );
 }
 

@@ -1,75 +1,99 @@
-import { useNavigate } from "react-router-dom";
-import { Home, Package, ShoppingCart, Trash2, BarChart3, Settings } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 import { useStore } from "../contexts/DataProvider";
+import { useStoreData } from "../hooks/useStoreData";
+import { useComingSoon } from "./ComingSoon";
 
-const navItems = [
-  { path: "/dashboard", label: "Home", icon: Home },
-  { path: "/stock", label: "Stock", icon: Package },
-  { path: "/orders", label: "Orders", icon: ShoppingCart },
-  { path: "/waste", label: "Waste", icon: Trash2 },
-  { path: "/reports", label: "Reports", icon: BarChart3 },
-  { path: "/settings", label: "Settings", icon: Settings },
+interface NavItem {
+  path: string;
+  label: string;
+  icon: string;
+  pending?: boolean;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { path: "/dashboard", label: "Dashboard", icon: "grid_view" },
+  { path: "/stock", label: "Stock Inventory", icon: "inventory_2" },
+  { path: "/orders", label: "Orders", icon: "receipt_long" },
+  { path: "/deliveries", label: "Deliveries", icon: "local_shipping", pending: true },
+  { path: "/waste", label: "Waste Log", icon: "delete_sweep" },
+  { path: "/settings", label: "Settings", icon: "settings" },
 ];
 
-export function Sidebar({ storeId }: { storeId: string | null }) {
-  const navigate = useNavigate();
-  const { mode } = useStore();
+const INACTIVE =
+  "flex items-center gap-space-sm px-space-md py-space-sm rounded-xl font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors";
+const ACTIVE =
+  "flex items-center gap-space-sm px-space-md py-space-sm transition-colors bg-primary-container text-on-primary-container font-label-md text-label-md rounded-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]";
+
+export function Sidebar(_props: { storeId: string | null }) {
+  const { store } = useStore();
+  const { notify } = useComingSoon();
+  const location = useLocation();
+  const { data: storeName } = useStoreData(() => store.getStoreName(), []);
+
+  const isActive = (path: string) =>
+    location.pathname === path || location.pathname.startsWith(path + "/");
 
   return (
-    <aside className="fixed left-0 top-0 h-full w-64 bg-surface-container border-r border-outline flex flex-col">
-      <div className="p-5">
-        <div className="flex items-center gap-2 mb-8">
-          <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-            <svg className="w-5 h-5 text-on-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-            </svg>
+    <aside className="fixed left-0 top-0 z-50 flex h-full w-64 flex-col justify-between bg-surface-container-low py-space-lg">
+      <div className="flex flex-col gap-space-lg">
+        <Link to="/dashboard" className="flex items-center gap-space-sm px-space-lg">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-container">
+            <span className="material-symbols-outlined text-[22px] text-on-primary-container">
+              bakery_dining
+            </span>
           </div>
-          <span className="text-sm font-semibold text-on-background">GN Nexus</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span
-            className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-              mode === "demo"
-                ? "bg-warning/20 text-warning"
-                : "bg-primary/10 text-primary"
-            }`}
-          >
-            {mode === "demo" ? "Demo data" : "Live"}
-          </span>
-          <span className="text-xs text-on-surface-variant">
-            {mode === "demo" ? "Saved on this device" : storeId ? "Store connected" : "No store"}
-          </span>
-        </div>
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate font-headline-sm text-headline-sm text-on-surface">
+              GN Nexus
+            </span>
+            <span className="truncate font-label-sm text-label-sm text-on-surface-variant">
+              {storeName ?? "Maria's Bakery"}
+            </span>
+          </div>
+        </Link>
+
+        <nav className="flex flex-col gap-space-xs px-space-sm">
+          {NAV_ITEMS.map((item) => {
+            const active = isActive(item.path);
+            if (item.pending) {
+              return (
+                <button
+                  key={item.path}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => notify(item.label)}
+                  className={active ? `${ACTIVE} w-full` : `${INACTIVE} w-full`}
+                >
+                  <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                  <span>{item.label}</span>
+                </button>
+              );
+            }
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                aria-current={active ? "page" : undefined}
+                className={active ? ACTIVE : INACTIVE}
+              >
+                <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
       </div>
 
-      <nav className="flex-1 px-3">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.path}
-              onClick={() => navigate(item.path)}
-              className={`flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium transition-colors ${
-                "text-on-surface-variant hover:bg-surface-bright hover:text-on-surface"
-              }`}
-            >
-              <Icon size={18} />
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="p-4 border-t border-outline">
-        <button
-          onClick={() => {}}
-          className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-error-container hover:bg-error-container/20 rounded-lg transition-colors"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7" />
-          </svg>
-          Sign out
-        </button>
+      <div className="px-space-md">
+        <div className="flex items-center justify-between rounded-xl bg-surface-container p-space-sm">
+          <div className="flex min-w-0 items-center gap-space-sm">
+            <div className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+            <span className="truncate font-label-sm text-label-sm text-on-surface-variant">
+              Counter Terminal #1
+            </span>
+          </div>
+          <span className="font-label-sm text-label-sm text-primary">Online</span>
+        </div>
       </div>
     </aside>
   );

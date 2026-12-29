@@ -212,6 +212,26 @@ describe("DemoStore Step 6 data parity", () => {
     await expect(store.updateStoreName("   ")).rejects.toThrow(/required/i);
   });
 
+  test("seeded orders cover drafts, sent and received for the Orders screen", async () => {
+    const store = new DemoStore();
+    const drafts = await store.getOrders("draft");
+    const sent = await store.getOrders("sent");
+    const received = await store.getOrders("received");
+
+    expect(drafts).toHaveLength(2);
+    expect(sent).toHaveLength(1);
+    expect(received).toHaveLength(3);
+    expect(drafts.reduce((sum, o) => sum + o.total, 0)).toBe(4420 + 12720);
+    expect(sent[0].expectedDate).toBeTruthy();
+
+    const weekAgo = Date.now() - 7 * 86400000;
+    const weeklySpend = received
+      .filter((o) => o.createdAt >= weekAgo)
+      .reduce((sum, o) => sum + o.total, 0);
+    expect(weeklySpend).toBe(124000);
+    expect((await store.getSettings())?.weeklyBudget).toBe(180000);
+  });
+
   test("removeOrderLine removes a draft line and updates total", async () => {
     const store = new DemoStore();
     const order = await store.getOrder("order-1");
